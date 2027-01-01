@@ -36,6 +36,60 @@ def level_of(density: float | None, watch: float = 1.0, warn: float = 2.0,
     return {"key": key, "zh": _LEVEL_ZH[key], "alert": _ALERT_FROM[key]}
 
 
+def estimate_gsd_from_boxes(
+    boxes,
+    *,
+    person_width_m: float = 0.45,
+    min_boxes: int = 8,
+) -> dict | None:
+    """按行人框宽度反推 GSD（米/像素）。
+
+    俯拍视角下行人框宽度近似等于肩宽（约 0.45 m）。取所有 pedestrian(0) 框
+    宽度的**中位数**（抗离群）除以参考身宽，得到米/像素；再由画面分辨率
+    推出地面覆盖面积。
+
+    - 只用 pedestrian 框：people 是"多人合一"的密集标注，宽度不可靠；
+    - 框数不足 min_boxes、中位数太小（<1 px）或 GSD 超出合理范围时不估算；
+    - 返回 ``{"gsd_m_per_px", "median_px", "n_boxes", "spread", "quality"}``，
+      quality 按 IQR/中位数 粗分 good/fair/poor（透视场景自然偏大）。
+    """
+    import statistics
+
+    if boxes is None:
+        return None
+    widths = []
+    for b in boxes:
+        try:
+            if int(b[4]) != CLS_PEDESTRIAN:
+                continue
+            w = float(b[2]) - float(b[0])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if w > 0 and math.isfinite(w):
+            widths.append(w)
+    if len(widths) < max(1, int(min_boxes)):
+        return None
+    median = statistics.median(widths)
+    if not math.isfinite(median) or median < 1.0:
+        return None
+    try:
+        q = statistics.quantiles(widths, n=4)
+        spread = (q[2] - q[0]) / median
+    except Exception:  # noqa: BLE001
+        spread = 0.0
+    gsd = float(person_width_m) / median
+    if not math.isfinite(gsd) or gsd < 0.0005 or gsd > 1.0:
+        return None
+    quality = "good" if spread < 0.35 else ("fair" if spread < 0.7 else "poor")
+    return {
+        "gsd_m_per_px": gsd,
+        "median_px": median,
+        "n_boxes": len(widths),
+        "spread": round(spread, 3),
+        "quality": quality,
+    }
+
+
 def analyze(
     boxes,
     width: int,
@@ -50,6 +104,9 @@ def analyze(
     local_enabled: bool = True,
     local_cols: int = 4,
     local_rows: int = 4,
+    auto_gsd: bool = True,
+    person_width_m: float = 0.45,
+    min_gsd_boxes: int = 8,
 ) -> dict:
     """从检测结果统计人群，返回 ``{"count", ..., "density", "level", "local", ...}``。"""
     n_ped = 0
@@ -81,11 +138,22 @@ def analyze(
     total = n_ped + n_ppl * weight
 
     # ---- 面积与密度 ----
+    # 优先级：手填面积 > 手填比例尺 > 行人框尺寸估算（auto_gsd）
     area = None
+    gsd_info = None
+    area_estimated = False
     if area_m2 and area_m2 > 0:
         area = float(area_m2)
     elif meters_per_px and meters_per_px > 0:
         area = float(width) * float(height) * (float(meters_per_px) ** 2)
+    elif auto_gsd:
+        gsd_info = estimate_gsd_from_boxes(
+            boxes, person_width_m=person_width_m, min_boxes=min_gsd_boxes,
+        )
+        if gsd_info:
+            gsd = gsd_info["gsd_m_per_px"]
+            area = float(width) * float(height) * (gsd ** 2)
+            area_estimated = True
 
     density = (total / area) if (area and area > 0) else None
     level = level_of(density, watch=watch, warn=warn, danger=danger)
@@ -106,6 +174,8 @@ def analyze(
             watch=watch, warn=warn, danger=danger,
             cols=local_cols, rows=local_rows,
         )
+        if local is not None:
+            local["estimated"] = area_estimated
 
     # 风险等级：全局等级与局部峰值等级取更严重者（局部更严重时以局部为准）。
     risk_level = level
@@ -118,7 +188,12 @@ def analyze(
     msg = None
     if density is None:
         msg = ("未标定画面实际面积，只给出人数与画面占比；"
-               "传入 area_m2 或 meters_per_px 即可得到密度与分级。")
+               "传入 area_m2 或 meters_per_px 即可得到密度与分级，"
+               "或使用足够多的行人框自动估算。")
+    elif area_estimated and gsd_info:
+        msg = (f"面积按行人框尺寸估算：GSD≈{gsd_info['gsd_m_per_px']:.4f} m/px，"
+               f"依据 {gsd_info['n_boxes']} 个行人框（可信度 {gsd_info['quality']}），"
+               "非实测；如知道实际覆盖面积请填写 area_m2 覆盖。")
 
     return {
         "count": int(round(total)),
@@ -132,6 +207,10 @@ def analyze(
         "calibrated": density is not None,
         "thresholds": {"watch": watch, "warn": warn, "danger": danger},
         "message": msg,
+        "area_estimated": area_estimated,
+        "gsd_m_per_px": round(gsd_info["gsd_m_per_px"], 5) if gsd_info else None,
+        "gsd_quality": gsd_info["quality"] if gsd_info else None,
+        "gsd_n_boxes": gsd_info["n_boxes"] if gsd_info else None,
         # ---- 局部密度（网格法，Rust 加速）----
         "local": local,
         "risk_level": risk_level,

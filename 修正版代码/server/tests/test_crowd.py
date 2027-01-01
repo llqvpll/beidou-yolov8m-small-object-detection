@@ -67,9 +67,9 @@ def test_people_weight_invalid_falls_back_to_one():
 
 
 def test_uncalibrated_gives_no_density():
-    """没给面积 -> density/level 都是 None，但人数和占比照常给。"""
+    """显式关闭自动估算时，没给面积 -> density/level 都是 None，但人数和占比照常给。"""
     boxes = [_box(0, 0, 10, 10, CLS_PEDESTRIAN)] * 10
-    r = analyze(boxes, 100, 100)
+    r = analyze(boxes, 100, 100, auto_gsd=False)
     assert r["calibrated"] is False
     assert r["density"] is None
     assert r["level"] is None
@@ -277,3 +277,52 @@ def test_smoother_ignores_uncalibrated():
     sm = LocalDensitySmoother()
     assert sm.update({"calibrated": False, "densities": None}) is None
     assert sm.update(None) is None
+
+
+def test_auto_gsd_estimate_from_boxes():
+    """未填面积时按行人框宽度估算 GSD 并给出密度（结果明确标注 estimated）。"""
+    boxes = [_box(i * 30, 10, i * 30 + 20, 30, CLS_PEDESTRIAN) for i in range(10)]
+    r = analyze(boxes, 1280, 720)  # 不给 area/mpp
+    # 中位数框宽 20px -> GSD = 0.45/20 = 0.0225 m/px
+    assert r["area_estimated"] is True
+    assert r["gsd_m_per_px"] == pytest.approx(0.0225, abs=1e-6)
+    assert r["gsd_quality"] == "good"
+    assert r["gsd_n_boxes"] == 10
+    assert r["calibrated"] is True
+    area = 1280 * 720 * 0.0225 ** 2
+    assert r["density"] == pytest.approx(10 / area, abs=1e-3)
+    assert "估算" in (r["message"] or "")
+    # 局部网格同样有密度，且带估算标记
+    assert r["local"]["calibrated"] is True
+    assert r["local"]["estimated"] is True
+
+
+def test_auto_gsd_priority_manual_area_wins():
+    """给了 area_m2 时以手填为准，不再估算。"""
+    boxes = [_box(i * 30, 10, i * 30 + 20, 30, CLS_PEDESTRIAN) for i in range(10)]
+    r = analyze(boxes, 1280, 720, area_m2=100.0)
+    assert r["area_estimated"] is False
+    assert r["gsd_m_per_px"] is None
+    assert r["density"] == pytest.approx(0.1, abs=1e-3)
+
+
+def test_auto_gsd_min_boxes_and_people_only():
+    """行人框太少、或只有 people 多人框时不估算（people 宽度不可靠）。"""
+    few = [_box(0, 0, 10, 10, CLS_PEDESTRIAN)] * 3
+    r = analyze(few, 1280, 720)
+    assert r["area_estimated"] is False
+    assert r["calibrated"] is False
+
+    ppl = [_box(0, 0, 10, 10, CLS_PEOPLE)] * 30
+    r2 = analyze(ppl, 1280, 720)
+    assert r2["area_estimated"] is False
+    assert r2["calibrated"] is False
+
+
+def test_auto_gsd_quality_flag():
+    """框宽差异大（IQR/中位数高）时标记可信度，供前端提示。"""
+    widths = [10] * 6 + [60] * 4          # 中位数 10，IQR/median 很大 -> poor
+    boxes = [_box(0, 0, float(w), 30, CLS_PEDESTRIAN) for w in widths]
+    r = analyze(boxes, 1280, 720)
+    assert r["area_estimated"] is True
+    assert r["gsd_quality"] == "poor"

@@ -171,6 +171,11 @@ class CrowdInfo(BaseModel):
     calibrated: bool = False
     thresholds: dict | None = None
     message: str | None = None
+    # ---- 面积来源（实测 / 行人框估算）----
+    area_estimated: bool = False
+    gsd_m_per_px: float | None = None
+    gsd_quality: str | None = None
+    gsd_n_boxes: int | None = None
     # ---- 局部人群密度（网格法，Rust 加速；见 services/local_density.py）----
     local: dict | None = None            # 局部网格/热点明细
     risk_level: CrowdLevel | None = None  # 全局等级与局部峰值等级取更严重者

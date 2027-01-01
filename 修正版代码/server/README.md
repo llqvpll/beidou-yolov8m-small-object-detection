@@ -226,6 +226,10 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
   `local_alert_frames`、`series_local_density` 等局部峰值统计。
 - 计算优先调用 `server/native/` 下的 Rust 动态库（源码见 `rust_density/`），
   找不到时回退到 Python 实现，结果一致。
+- 面积来源优先级：`area_m2` > `meters_per_px` > 北斗侧实测 GSD > 行人框尺寸自动估算。
+  估算用 pedestrian 框宽度中位数 ÷ 参考肩宽（0.45 m）反推 GSD，结果带
+  `area_estimated` / `gsd_m_per_px` / `gsd_quality` / `gsd_n_boxes` 字段，
+  `message` 会注明"非实测"；`people` 多人框与不足 `gsd_n_boxes` 下限时不参与估算。
 
 ### 4.3 视频检测（异步任务）
 
@@ -408,6 +412,9 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 | `APP_CROWD_LOCAL_SMOOTH_ALPHA` | `0.35` | 视频局部密度网格 EMA 平滑系数 |
 | `APP_CROWD_LOCAL_CONFIRM_FRAMES/RELEASE_FRAMES` | `3/5` | 局部告警连续触发 / 解除帧数 |
 | `APP_CROWD_CHECKPOINT_FRAMES` | `300` | 视频处理中间统计落盘间隔（帧） |
+| `APP_CROWD_AUTO_GSD` | `true` | 未标定时按行人框尺寸自动估算比例尺（GSD） |
+| `APP_CROWD_PERSON_WIDTH_M` | `0.45` | 行人参考身宽（米），用于 GSD 估算 |
+| `APP_CROWD_AUTO_GSD_MIN_BOXES` | `8` | 自动估算所需的最少行人框数 |
 
 权重解析顺序（`weights_candidates`）
 

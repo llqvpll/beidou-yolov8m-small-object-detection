@@ -112,6 +112,10 @@ class Settings(BaseSettings):
     CROWD_LOCAL_RELEASE_FRAMES: int = 5
     # 视频处理过程中每 N 帧落盘一次中间统计（进程被杀也可保留已完成部分）
     CROWD_CHECKPOINT_FRAMES: int = 300
+    # 无标定时按行人框尺寸自动估算 GSD（肩宽约 0.45m / 行人框宽度中位数）
+    CROWD_AUTO_GSD: bool = True
+    CROWD_PERSON_WIDTH_M: float = 0.45
+    CROWD_AUTO_GSD_MIN_BOXES: int = 8
 
     # ---- 鉴权（可选，默认关闭）----
     ENABLE_AUTH: bool = False

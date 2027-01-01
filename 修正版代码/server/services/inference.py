@@ -125,11 +125,17 @@ class InferenceService:
         elapsed = (time.perf_counter() - t0) * 1000
 
         # 人群密度分析（无论是否标定都给人数；密度需标定才有）
+        # 用户未给比例尺时，若有北斗侧实测 GSD 则优先用它（估算 GSD 由 analyze 内部处理）
+        eff_mpp = meters_per_px
+        if eff_mpp is None and area_m2 is None:
+            gsd, gsd_calibrated, _ = self.beidou.gsd()
+            if gsd_calibrated and gsd > 0:
+                eff_mpp = gsd
         crowd = None
         if self.settings.CROWD_ENABLED:
             crowd = analyze_crowd(
                 boxes, w, h,
-                area_m2=area_m2, meters_per_px=meters_per_px,
+                area_m2=area_m2, meters_per_px=eff_mpp,
                 people_weight=self.settings.CROWD_PEOPLE_WEIGHT,
                 watch=self.settings.CROWD_WATCH,
                 warn=self.settings.CROWD_WARN,
@@ -137,6 +143,9 @@ class InferenceService:
                 local_enabled=self.settings.CROWD_LOCAL_ENABLED,
                 local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
                 local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
+                auto_gsd=self.settings.CROWD_AUTO_GSD,
+                person_width_m=self.settings.CROWD_PERSON_WIDTH_M,
+                min_gsd_boxes=self.settings.CROWD_AUTO_GSD_MIN_BOXES,
             )
 
         return {
@@ -340,6 +349,11 @@ class InferenceService:
         per_frame: list[int] = []
 
         # 人群密度：逐帧累积，最后汇总（含抽稀后的密度曲线）
+        eff_mpp = meters_per_px
+        if eff_mpp is None and area_m2 is None:
+            gsd, gsd_calibrated, _ = self.beidou.gsd()
+            if gsd_calibrated and gsd > 0:
+                eff_mpp = gsd
         crowd_on = bool(self.settings.CROWD_ENABLED)
         series = FrameSeries(max_points=self.settings.CROWD_CURVE_POINTS) if crowd_on else None
         smoother = None
@@ -416,7 +430,7 @@ class InferenceService:
                 if series is not None:
                     c = analyze_crowd(
                         boxes, w, h,
-                        area_m2=area_m2, meters_per_px=meters_per_px,
+                        area_m2=area_m2, meters_per_px=eff_mpp,
                         people_weight=self.settings.CROWD_PEOPLE_WEIGHT,
                         watch=self.settings.CROWD_WATCH,
                         warn=self.settings.CROWD_WARN,
@@ -424,6 +438,9 @@ class InferenceService:
                         local_enabled=self.settings.CROWD_LOCAL_ENABLED,
                         local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
                         local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
+                        auto_gsd=self.settings.CROWD_AUTO_GSD,
+                        person_width_m=self.settings.CROWD_PERSON_WIDTH_M,
+                        min_gsd_boxes=self.settings.CROWD_AUTO_GSD_MIN_BOXES,
                     )
                     local = c.get("local") or {}
                     if smoother is not None:

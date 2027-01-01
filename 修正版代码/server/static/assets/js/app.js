@@ -604,6 +604,7 @@
       den: $('#crowd-density'), occ: $('#crowd-occ'), brk: $('#crowd-breakdown'),
       th: $('#crowd-th'), hint: $('#crowd-hint'),
       local: $('#crowd-local'), hot: $('#crowd-hotspot'),
+      gsd: $('#crowd-gsd'),
     };
     if (!el.lv) return;
 
@@ -614,6 +615,7 @@
       if (el.th) el.th.textContent = '—';
       if (el.local) el.local.textContent = '—';
       if (el.hot) el.hot.textContent = '—';
+      if (el.gsd) el.gsd.textContent = '—';
       if (el.hint) el.hint.textContent =
         '未标定：只统计人数，不给密度。填入画面实际覆盖面积后重跑，即可得出密度与分级。';
       renderVideoCrowdTip();
@@ -651,13 +653,21 @@
         : '—';
     }
 
+    if (el.gsd) {
+      el.gsd.textContent = c.gsd_m_per_px != null
+        ? c.gsd_m_per_px + ' m/px' + (c.gsd_quality ? '（' + c.gsd_quality + '）' : '')
+        : '—';
+    }
+
     const risk = c.risk_level || c.level;
     if (c.calibrated && risk) {
       el.den.textContent = c.density + ' 人/m²';
       el.lv.className = 'chip ' + (CROWD_COLOR[risk.key] || '') + (risk.alert ? ' live' : '');
       el.lv.innerHTML = '<span class="dot"></span>' + risk.zh;
       if (el.hint) {
-        let hint = '已按 ' + c.area_m2 + ' m² 标定。';
+        let hint = c.area_estimated
+          ? '面积按行人框尺寸估算：' + c.area_m2 + ' m²（非实测）。'
+          : '已按 ' + c.area_m2 + ' m² 标定。';
         if (c.risk_basis === 'local_peak' && loc && loc.peak_density != null) {
           hint += '全局 ' + c.density + ' 人/m²，局部热点 ' + loc.peak_density +
             ' 人/m²，风险以局部峰值为准。';
@@ -684,8 +694,8 @@
     if (!el) return;
     const a = S.params.areaM2;
     if (a == null) {
-      el.innerHTML = '人群密度：<b>未标定</b>，视频结果只给逐帧人数，没有密度曲线与分级。'
-        + '在右侧「人群密度」面板填入画面实际覆盖面积即可。';
+      el.innerHTML = '人群密度：未填面积时后端会<b>按行人框尺寸自动估算</b>（可能偏差）；'
+        + '在右侧「人群密度」面板填入画面实际覆盖面积可得更准的密度与分级。';
     } else {
       el.innerHTML = '人群密度：已标定 <b>' + a + ' m²</b>，视频结果会给出逐帧密度曲线与聚集预警。';
     }
