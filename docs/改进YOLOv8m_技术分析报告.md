@@ -1,7 +1,7 @@
 # 改进 YOLOv8m 小目标识别模型 · 技术分析报告
 
 > 对象：基于北斗与改进 YOLOv8m 的小目标识别辅助系统（VisDrone2019-DET）
-> 分析依据：实际训练产物（`C:\yolo_runs\train\visdrone_v1`、`visdrone_v4`）+ 源码（`修正版代码/` 下 yaml 与 `custom_modules/`、`custom_loss.py`、`train_v8.py`）
+> 分析依据：实际训练产物（`C:\yolo_runs\train\visdrone_v1`、`visdrone_v4`）+ 源码（`src/` 下 yaml 与 `custom_modules/`、`custom_loss.py`、`train_v8.py`）
 > 训练实测：RTX 5060 Ti 8GB（sm_120 / CUDA 12.8），imgsz=640，batch=4，v1 + v4 各 ~10h
 
 ---

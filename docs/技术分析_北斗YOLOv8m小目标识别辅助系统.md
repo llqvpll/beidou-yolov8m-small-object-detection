@@ -1,6 +1,6 @@
 # 北斗 · 改进 YOLOv8m 小目标识别辅助系统，技术分析
 
-> 分析对象：`C:\Users\Administrator\OneDrive\Desktop\新建文件夹\修正版代码\`
+> 分析对象：`C:\Users\Administrator\OneDrive\Desktop\新建文件夹\src\`
 > 证据口径：全部结论来自仓库内源码、配置与 `报告数据.json`，不引用任何外部材料或历史旧稿数字。
 > 代码规模：后端 Python 约 5236 行（不含测试）+ 测试 2866 行（13 个文件，当前 251 passed）+ 前端约 8650 行（HTML 1076 / CSS 1777 / JS 5796）。
 

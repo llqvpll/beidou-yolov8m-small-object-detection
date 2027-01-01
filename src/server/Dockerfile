@@ -1,0 +1,41 @@
+# 北斗·改进YOLOv8m 推理后端镜像
+# 构建上下文为「src/」（compose 中 context: ..）
+
+# ---- 阶段 1：编译 Rust 局部密度库 ----
+FROM rust:1.83-slim-bookworm AS rust-builder
+WORKDIR /build
+COPY rust_density /build/rust_density
+RUN cd /build/rust_density && cargo build --release
+
+# ---- 阶段 2：运行时 ----
+FROM python:3.10-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    APP_PRELOAD_MODEL=true \
+    LOCAL_DENSITY_LIB=/app/server/native/liblocal_density.so
+
+WORKDIR /app
+
+# opencv 运行时依赖
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgl1 libglib2.0-0 libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY server/requirements.txt /app/server/requirements.txt
+RUN pip install --no-cache-dir -r /app/server/requirements.txt
+
+# torch：默认 CPU 版。GPU 部署请替换为 CUDA 版：
+#   RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+
+# 仅拷贝运行所需文件
+COPY server /app/server
+COPY custom_modules /app/custom_modules
+COPY install_custom_modules.py custom_loss.py VisDrone.yaml /app/
+COPY --from=rust-builder /build/rust_density/target/release/liblocal_density.so \
+     /app/server/native/liblocal_density.so
+
+EXPOSE 8000
+CMD ["python", "server/run.py"]

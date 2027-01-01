@@ -24,7 +24,7 @@ SOFTWARE.
 
 第三方代码与许可说明（请在使用 / 二次分发时一并遵守）：
 
-- `修正版代码/custom_modules/gsconv.py` 整理自 **Slim-Neck by GSConv**（Li 等，
+- `src/custom_modules/gsconv.py` 整理自 **Slim-Neck by GSConv**（Li 等，
   github.com/AlanLi1997/slim-neck-by-gsconv），请按其原 LICENSE 使用并在论文中引用。
 - 目标检测基座为 **Ultralytics YOLOv8**（AGPL-3.0 商业/开源双许可），本仓库仅提供
   在其之上做改进的代码与补丁，不 bundled 其源码；使用时请遵守 Ultralytics 许可。

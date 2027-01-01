@@ -11,4 +11,4 @@
 | [`RELATED_WORKS.md`](RELATED_WORKS.md) | 相关工作调研（GitHub 生态检索快照） |
 
 运行、部署与接口说明请看仓库根目录 [`README.md`](../README.md) 与
-[`修正版代码/README.md`](../修正版代码/README.md)、[`修正版代码/server/README.md`](../修正版代码/server/README.md)。
+[`src/README.md`](../src/README.md)、[`src/server/README.md`](../src/server/README.md)。

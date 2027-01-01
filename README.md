@@ -23,7 +23,7 @@
 | NWD 损失 | 归一化 Gaussian Wasserstein 距离，缓解小目标 IoU 不敏感 |
 | P2 检测分支 | 增加大分辨率检测头，专治极小目标 |
 
-四个消融变体见 [`修正版代码/ABLATION.md`](修正版代码/ABLATION.md)：
+四个消融变体见 [`src/ABLATION.md`](src/ABLATION.md)：
 `v1` 基线（DualConv，4 尺度）-> `v2`（+Slim-Neck）-> `v3`（剪 P5，3 尺度）-> `v4`（两者，推荐）。
 
 实测（ultralytics 8.4.148，CPU 冒烟）：v4 参数量 17,552,134、比 v1 少 29.5%，结构可跑通、可复现。
@@ -46,7 +46,7 @@
 
 ```
 .
-├── 修正版代码/                 # 全部可运行代码 + 说明（详见其 README.md）
+├── src/                        # 全部可运行代码 + 说明（详见其 README.md）
 │   ├── train_v8.py             #   训练入口，--variant 切换消融变体
 │   ├── ABLATION.md             #   4 个消融变体（v1~v4）说明与预期
 │   ├── custom_loss.py          #   NWD + DFL 损失
@@ -77,7 +77,7 @@
 
 ```bash
 pip install ultralytics==8.4.148
-cd 修正版代码
+cd src
 python install_custom_modules.py     # 1) 自定义模块写入 ultralytics（一次）
 # 重新开一个终端
 python test_modules.py               # 2) 自检
@@ -87,8 +87,8 @@ python train_v8.py --variant v4      # 4) 训练（需 GPU；CPU 仅建议 --qui
 
 ### 当作桌面应用使用
 
-首次使用先双击 `修正版代码/首次安装.bat`：自动创建项目内 `.venv` 并安装 `server/requirements.txt`（只需一次）。
-之后双击 `修正版代码/启动应用.bat`：自动起后端并打开独立应用窗口（不再占用浏览器标签页）。
+首次使用先双击 `src/首次安装.bat`：自动创建项目内 `.venv` 并安装 `server/requirements.txt`（只需一次）。
+之后双击 `src/启动应用.bat`：自动起后端并打开独立应用窗口（不再占用浏览器标签页）。
 也可以在浏览器打开工作台后，点右下角「安装为应用」，之后从开始菜单 / 桌面图标启动（PWA）。
 
 无 GPU 时先本地冒烟（无需数据集）：
@@ -96,7 +96,7 @@ python train_v8.py --variant v4      # 4) 训练（需 GPU；CPU 仅建议 --qui
 python make_smoke_data.py
 python train_v8.py --variant v4 --quick
 ```
-完整说明、显存配置、Kaggle / 云 GPU 流程见 [`修正版代码/README.md`](修正版代码/README.md)。
+完整说明、显存配置、Kaggle / 云 GPU 流程见 [`src/README.md`](src/README.md)。
 
 ## 许可与引用
 

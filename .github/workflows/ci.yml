@@ -20,14 +20,14 @@ jobs:
           pip install pytest httpx fastapi uvicorn pydantic pydantic-settings python-multipart \
                       Pillow numpy opencv-python-headless python-json-logger
       - name: Python tests
-        working-directory: 修正版代码
+        working-directory: src
         run: python -m pytest server/tests -q
       - name: Rust tests
-        working-directory: 修正版代码/rust_density
+        working-directory: src/rust_density
         run: cargo test
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
       - name: JS syntax check
         run: |
-          for f in 修正版代码/server/static/assets/js/*.js; do node --check "$f"; done
+          for f in src/server/static/assets/js/*.js; do node --check "$f"; done
