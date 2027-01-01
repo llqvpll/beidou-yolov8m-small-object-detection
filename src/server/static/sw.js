@@ -1,6 +1,7 @@
-/* 北斗识别 · 应用外壳 Service Worker。
- * 静态资源缓存（cache-first），导航请求 network-first；/api 一律直连网络。 */
-const VERSION = 'bds-shell-v1';
+/* 应用外壳 Service Worker。
+ * 导航与静态资源均网络优先（本地后端响应快，刷新即最新），离线时回退缓存；
+ * /api 请求不拦截，直连网络。 */
+const VERSION = 'bds-shell-v2';
 const SHELL = [
   '/',
   'index.html',
@@ -34,7 +35,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  if (url.pathname.startsWith('/api/')) return; // 接口永远直连网络
+  if (url.pathname.startsWith('/api/')) return; // 接口直连网络
 
   if (req.mode === 'navigate') {
     event.respondWith(
@@ -50,15 +51,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
           caches.open(VERSION).then((cache) => cache.put(req, copy));
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

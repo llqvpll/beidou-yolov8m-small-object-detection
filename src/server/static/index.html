@@ -1111,6 +1111,14 @@
   (function () {
     'use strict';
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+      var hadController = !!navigator.serviceWorker.controller;
+      var refreshing = false;
+      // 新版本 Service Worker 接管后自动刷新一次，避免停留在旧版前端资源上
+      navigator.serviceWorker.addEventListener('controllerchange', function () {
+        if (!hadController || refreshing) return;
+        refreshing = true;
+        location.reload();
+      });
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('sw.js').catch(function () {});
       });

@@ -1841,7 +1841,9 @@
       $('#geo-alt').innerHTML = (ok && b.alt != null)
         ? Number(b.alt).toFixed(1) + '<small>m</small>' : '—<small>m</small>';
 
-      // 「已用 / 可见」是两个不同口径，各自都可能缺，缺哪个就在哪个位置写：const used = b.satellites_used, vis = b.satellites_visible;
+      // 「已用 / 可见」是两个不同口径，各自都可能缺，缺哪个就在哪个位置写「—」
+      const used = b.satellites_used;
+      const vis = b.satellites_visible;
       $('#geo-sats').textContent = (used == null && vis == null)
         ? '—' : (used == null ? '—' : used) + ' / ' + (vis == null ? '—' : vis);
       const cons = [];
