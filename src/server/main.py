@@ -84,7 +84,7 @@ def create_app() -> FastAPI:
         title=settings.PROJECT_NAME,
         version="1.0.0",
         description=(
-            "北斗 + 改进 YOLOv8m 小目标识别辅助系统 · 生产级推理后端（FastAPI）。\n\n"
+            "北斗 · 人群密度监测与踩踏预警系统 · 生产级推理后端（FastAPI）。\n\n"
             "功能：图像/批量/视频检测、内置切片推理（小目标友好）、北斗坐标映射、"
             "双模式（真实/演示）优雅降级、任务轮询、健康检查与 OpenAPI 文档。"
         ),

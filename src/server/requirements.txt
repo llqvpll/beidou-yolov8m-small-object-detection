@@ -1,4 +1,4 @@
-# 北斗·改进YOLOv8m 小目标识别辅助系统，推理后端依赖
+# 北斗 · 人群密度监测与踩踏预警系统，推理后端依赖
 # 安装：pip install -r server/requirements.txt
 
 # ---- Web 框架 ----

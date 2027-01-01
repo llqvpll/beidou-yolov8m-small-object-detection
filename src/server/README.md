@@ -439,7 +439,7 @@ JSON 格式的检测请求必须发送到 `/detect/json`；发送到 `/detect` �
 
 部署说明：
 
-- 容器镜像：`ghcr.io/llqvpll/beidou-yolov8m-small-object-detection:latest`（CPU 版后端，由 `.github/workflows/docker.yml` 在标签推送或手动触发时构建；本地使用 `docker compose -f server/docker-compose.yml up --build`）。
+- 容器镜像：`ghcr.io/llqvpll/bds-crowd-density-warning:latest`（CPU 版后端，由 `.github/workflows/docker.yml` 在标签推送或手动触发时构建；本地使用 `docker compose -f server/docker-compose.yml up --build`）。
 - 健康检查：`GET /healthz`（liveness）与 `GET /readyz`（readiness）；是否处于真实推理模式查看 `/api/v1/status` 的 `mode`。
 - 前端 `server/static/` 挂载在根路径 `/`，与 API 同源；`StaticFiles` 在所有路由注册之后挂载。
 - 生产环境建议显式配置 `APP_CORS_ORIGINS`，开启 `APP_ENABLE_AUTH` 保护视频接口，GPU 机器使用 cu128 版 torch，`APP_WORKERS` 保持 1；前后端分离部署时可将 `server/static/` 交给 Nginx 或 CDN。

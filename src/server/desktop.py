@@ -120,7 +120,7 @@ def find_icon() -> str | None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="北斗识别 · 桌面应用启动器")
+    ap = argparse.ArgumentParser(description="北斗 · 人群密度监测与踩踏预警系统 · 桌面应用启动器")
     ap.add_argument("--browser", action="store_true", help="跳过 pywebview，使用 Edge/Chrome 应用窗口")
     ap.add_argument("--selfcheck", action="store_true", help="服务就绪后立即退出（自检）")
     args = ap.parse_args()
@@ -148,7 +148,7 @@ def main() -> int:
             icon = find_icon()
             storage = user_data_dir() / "webview"
             webview.create_window(
-                "北斗 · 改进 YOLOv8m 小目标识别辅助系统",
+                "北斗 · 人群密度监测与踩踏预警系统",
                 url, width=1500, height=940, min_size=(1100, 700),
             )
             print("[i] 原生窗口已打开（pywebview）。")

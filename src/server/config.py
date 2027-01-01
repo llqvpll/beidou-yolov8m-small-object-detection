@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     # ---- 服务 ----
-    PROJECT_NAME: str = "北斗·改进YOLOv8m 小目标识别辅助系统"
+    PROJECT_NAME: str = "北斗 · 人群密度监测与踩踏预警系统"
     API_V1_PREFIX: str = "/api/v1"
     DEBUG: bool = False
     FORCE_DEMO: bool = False            # True=强制演示模式（不加载模型，纯 UI 演示部署用）

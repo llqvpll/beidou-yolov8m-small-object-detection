@@ -950,7 +950,7 @@
     // JSON
     const payload = {
       meta: {
-        system: '北斗 · 改进 YOLOv8m 小目标识别辅助系统',
+        system: '北斗 · 人群密度监测与踩踏预警系统',
         exported_at: new Date().toISOString(),
         source: f.name,
         width: f.width, height: f.height,

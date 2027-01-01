@@ -1,7 +1,7 @@
 {
-  "name": "北斗 · 改进YOLOv8m 小目标识别辅助系统",
-  "short_name": "北斗识别",
-  "description": "无人机航拍小目标检测与北斗定位的本地工作台",
+  "name": "北斗 · 人群密度监测与踩踏预警系统",
+  "short_name": "北斗人群预警",
+  "description": "无人机航拍人群密度监测与踩踏预警，含目标检测与北斗定位",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",

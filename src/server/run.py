@@ -30,7 +30,7 @@ def main() -> None:
 
     s = get_settings()
     print("=" * 60)
-    print("  北斗 · 改进 YOLOv8m 小目标识别辅助系统 · 推理后端")
+    print("  北斗 · 人群密度监测与踩踏预警系统 · 推理后端")
     print("=" * 60)
     print(f"  文档:    http://localhost:{s.PORT}/docs")
     print(f"  OpenAPI: http://localhost:{s.PORT}/openapi.json")
