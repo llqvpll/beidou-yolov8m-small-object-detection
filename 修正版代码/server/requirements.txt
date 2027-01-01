@@ -1,7 +1,7 @@
 # 北斗·改进YOLOv8m 小目标识别辅助系统，推理后端依赖
 # 安装：pip install -r server/requirements.txt
 
-# ---- Web 框架（high-star：FastAPI / tiangolo）----
+# ---- Web 框架 ----
 fastapi>=0.110
 uvicorn[standard]>=0.27
 pydantic>=2.9
@@ -14,10 +14,11 @@ numpy>=1.23
 opencv-python>=4.7
 
 # ---- 推理框架（与「修正版代码」共用，自定义模块需先注册）----
-ultralytics>=8.4
+# 固定 8.4.147：项目代码按该版本核对
+ultralytics==8.4.147
 
-# ---- 切片推理增强（可选；不装也能跑，内置切片仍可用）----
-sahi>=0.11
+# ---- 可选：sahi 切片增强（不装也能跑，内置切片仍可用）----
+# sahi>=0.11
 
 # ---- 可选：JSON 结构化日志 ----
 python-json-logger>=2.0

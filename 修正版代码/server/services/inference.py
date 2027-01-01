@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from functools import lru_cache
@@ -12,7 +13,7 @@ from ..core.errors import BadRequestError, ModelNotReadyError
 from ..schemas.detection import BeidouInfo, BoundingBox, Detection
 from . import classes as C
 from .beidou import BeidouService
-from .crowd import FrameSeries, analyze as analyze_crowd
+from .crowd import FrameSeries, LocalDensitySmoother, analyze as analyze_crowd
 from .drawing import draw_detections, draw_detections_bgr
 from .image_io import (
     decode_image,
@@ -341,6 +342,35 @@ class InferenceService:
         # 人群密度：逐帧累积，最后汇总（含抽稀后的密度曲线）
         crowd_on = bool(self.settings.CROWD_ENABLED)
         series = FrameSeries(max_points=self.settings.CROWD_CURVE_POINTS) if crowd_on else None
+        smoother = None
+        if series is not None and self.settings.CROWD_LOCAL_ENABLED:
+            smoother = LocalDensitySmoother(
+                alpha=self.settings.CROWD_LOCAL_SMOOTH_ALPHA,
+                confirm=self.settings.CROWD_LOCAL_CONFIRM_FRAMES,
+                release=self.settings.CROWD_LOCAL_RELEASE_FRAMES,
+            )
+        checkpoint_path = out_path.parent / "partial_stats.json"
+        checkpoint_every = max(1, int(self.settings.CROWD_CHECKPOINT_FRAMES))
+
+        def _checkpoint() -> None:
+            if series is None:
+                return
+            try:
+                payload = {
+                    "frames": frames,
+                    "total": total,
+                    "crowd": series.summary(
+                        watch=self.settings.CROWD_WATCH,
+                        warn=self.settings.CROWD_WARN,
+                        danger=self.settings.CROWD_DANGER,
+                    ),
+                    "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                }
+                tmp = checkpoint_path.with_name(checkpoint_path.name + ".tmp")
+                tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                tmp.replace(checkpoint_path)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("写入进度快照失败：%s", exc)
 
         # ---- 编码器与输出路径 ----
         # 坑：``avc1``（libopenh264 分支）在 Windows 上打不开含非 ASCII 字符的路径，
@@ -396,11 +426,30 @@ class InferenceService:
                         local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
                     )
                     local = c.get("local") or {}
-                    series.add(
-                        c["count"], c["density"], c["level"],
-                        local_peak_density=local.get("peak_density"),
-                        local_level=local.get("peak_level"),
-                    )
+                    if smoother is not None:
+                        sm = smoother.update(
+                            local,
+                            watch=self.settings.CROWD_WATCH,
+                            warn=self.settings.CROWD_WARN,
+                            danger=self.settings.CROWD_DANGER,
+                        )
+                        if sm is not None:
+                            lvl = sm.get("peak_level")
+                            if lvl is not None:
+                                lvl = dict(lvl, alert=bool(sm.get("alert")))
+                            series.add(
+                                c["count"], c["density"], c["level"],
+                                local_peak_density=sm.get("peak_density"),
+                                local_level=lvl,
+                            )
+                        else:
+                            series.add(c["count"], c["density"], c["level"])
+                    else:
+                        series.add(
+                            c["count"], c["density"], c["level"],
+                            local_peak_density=local.get("peak_density"),
+                            local_level=local.get("peak_level"),
+                        )
 
                 if n:
                     dicts = [
@@ -410,6 +459,8 @@ class InferenceService:
                     frame = draw_detections_bgr(frame, dicts, w, h)
                 writer.write(frame)
 
+                if series is not None and frames % checkpoint_every == 0:
+                    _checkpoint()
                 if progress_cb:
                     progress_cb(frames, n_total or frames)
         finally:
@@ -426,6 +477,7 @@ class InferenceService:
             return None
 
         codec = _read_fourcc(write_path) or fourcc
+        _checkpoint()
 
         # 校验通过后再搬到最终位置（跨盘也无妨，shutil.move 会退化成复制）
         if write_path != out_path:

@@ -323,7 +323,8 @@
     $('#stage-empty').style.display = 'none';
     $('#cvwrap').classList.add('is-visible');
     Overlay.dets = f.dets || [];
-    Overlay.opts = { visible: visibleClasses(), selected: S.selected, hover: S.hover };
+    Overlay.opts = { visible: visibleClasses(), selected: S.selected, hover: S.hover,
+      crowd: f.crowd || null, showHeatmap: S.ui.heatmap !== false };
     Overlay.setImage(f.img);
     if (f.type === 'video' || f.type === 'cam') Overlay.fit();
     Overlay.resize();
@@ -371,6 +372,8 @@
       visible: visibleClasses(),
       selected: S.selected,
       hover: S.hover,
+      crowd: f.crowd || null,
+      showHeatmap: S.ui.heatmap !== false,
     };
     Overlay.render();
     $('#zoom-val').textContent = Math.round(Overlay.view.scale * 100) + '%';
@@ -404,7 +407,7 @@
           f.dets = d.detections;
           f.crowd = d.crowd || null;      // 人群密度（可能为 null）
           // 聚集预警优先于普通提示（更重要的信息不该被覆盖）
-          if (d.crowd && d.crowd.level && d.crowd.level.alert) crowdAlert(d.crowd, d.beidou);
+          if (d.crowd && (d.crowd.alert || (d.crowd.risk_level && d.crowd.risk_level.alert) || (d.crowd.level && d.crowd.level.alert))) crowdAlert(d.crowd, d.beidou);
           else if (d.message) showBanner('warn', d.message);
           f.ms = d.elapsedMs != null ? d.elapsedMs : Math.round(performance.now() - t0);
           f.device = d.device; f.engine = d.engine;
@@ -587,6 +590,12 @@
   //  值必须是 app.css 里真实存在的 chip 修饰类：.ok / .warn / .bad / .accent / .geo。
   //   写 'danger' 不会报错，只会静默退化成无色 chip，危险等级看不出来。
   const CROWD_COLOR = { normal: 'ok', watch: 'warn', warn: 'warn', danger: 'bad' };
+  const CROWD_RANK = { normal: 0, watch: 1, warn: 2, danger: 3 };
+  function crowdMaxLevel(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    return (CROWD_RANK[b.key] || 0) > (CROWD_RANK[a.key] || 0) ? b : a;
+  }
 
   function renderCrowd(f) {
     const c = f && f.crowd;
@@ -594,6 +603,7 @@
       lv: $('#crowd-level'), cnt: $('#crowd-count'),
       den: $('#crowd-density'), occ: $('#crowd-occ'), brk: $('#crowd-breakdown'),
       th: $('#crowd-th'), hint: $('#crowd-hint'),
+      local: $('#crowd-local'), hot: $('#crowd-hotspot'),
     };
     if (!el.lv) return;
 
@@ -602,6 +612,8 @@
       el.cnt.textContent = '—'; el.den.textContent = '—';
       el.occ.textContent = '—'; el.brk.textContent = '—';
       if (el.th) el.th.textContent = '—';
+      if (el.local) el.local.textContent = '—';
+      if (el.hot) el.hot.textContent = '—';
       if (el.hint) el.hint.textContent =
         '未标定：只统计人数，不给密度。填入画面实际覆盖面积后重跑，即可得出密度与分级。';
       renderVideoCrowdTip();
@@ -620,14 +632,39 @@
         : '—';
     }
 
-    if (c.calibrated && c.level) {
+    const loc = c.local || null;
+    if (el.local) {
+      if (loc && loc.peak_density != null) {
+        el.local.textContent = loc.peak_density + ' 人/m²' +
+          (loc.peak_level ? ' · ' + loc.peak_level.zh : '');
+      } else if (loc && loc.peak_count != null) {
+        el.local.textContent = loc.peak_count + ' 人（未标定）';
+      } else {
+        el.local.textContent = '—';
+      }
+    }
+    if (el.hot) {
+      const pc = loc && loc.peak_cell;
+      el.hot.textContent = pc
+        ? '行 ' + (pc.row + 1) + ' · 列 ' + (pc.col + 1) +
+          (pc.count != null ? '（' + pc.count + ' 人）' : '')
+        : '—';
+    }
+
+    const risk = c.risk_level || c.level;
+    if (c.calibrated && risk) {
       el.den.textContent = c.density + ' 人/m²';
-      // 用现成的语义色 chip，避免自己造样式
-      el.lv.className = 'chip ' + (CROWD_COLOR[c.level.key] || '') + (c.level.alert ? ' live' : '');
-      el.lv.innerHTML = '<span class="dot"></span>' + c.level.zh;
+      el.lv.className = 'chip ' + (CROWD_COLOR[risk.key] || '') + (risk.alert ? ' live' : '');
+      el.lv.innerHTML = '<span class="dot"></span>' + risk.zh;
       if (el.hint) {
-        el.hint.textContent = '已按 ' + c.area_m2 + ' m² 标定。'
-          + (c.level.alert ? '当前已触发聚集预警。' : '人群越密遮挡越重，高密度下计数会系统性偏低。');
+        let hint = '已按 ' + c.area_m2 + ' m² 标定。';
+        if (c.risk_basis === 'local_peak' && loc && loc.peak_density != null) {
+          hint += '全局 ' + c.density + ' 人/m²，局部热点 ' + loc.peak_density +
+            ' 人/m²，风险以局部峰值为准。';
+        }
+        hint += risk.alert ? '当前已触发聚集预警。'
+          : '人群越密遮挡越重，高密度下计数会系统性偏低。';
+        el.hint.textContent = hint;
       }
     } else {
       el.den.textContent = '未标定';
@@ -656,9 +693,20 @@
 
   /** 触发聚集预警横幅（带北斗坐标） */
   function crowdAlert(c, beidou) {
-    if (!c || !c.level || !c.level.alert) return;
-    let msg = '人群聚集预警：' + c.count + ' 人 · 密度 ' + c.density +
-      ' 人/m²（' + c.level.zh + '）';
+    if (!c) return;
+    const lv = c.risk_level || c.level;
+    if (!lv || !(c.alert || lv.alert)) return;
+    const loc = c.local || null;
+    let msg;
+    if (c.risk_basis === 'local_peak' && loc && loc.peak_density != null) {
+      const pc = loc.peak_cell;
+      msg = '局部聚集预警：峰值密度 ' + loc.peak_density + ' 人/m²（' + lv.zh + '）';
+      if (pc) msg += ' · 热点 行' + (pc.row + 1) + ' 列' + (pc.col + 1);
+      msg += ' · 全画面 ' + c.count + ' 人（全局 ' + c.density + ' 人/m²）';
+    } else {
+      msg = '人群聚集预警：' + c.count + ' 人 · 密度 ' + c.density +
+        ' 人/m²（' + lv.zh + '）';
+    }
     if (beidou && beidou.lat != null) {
       msg += ' · 位置 ' + (+beidou.lat).toFixed(5) + ', ' + (+beidou.lon).toFixed(5);
     }
@@ -937,6 +985,19 @@
         fmt: v => Number(v).toFixed(2), empty: '无逐帧密度数据',
       });
     }
+
+    const c3 = $('#crowd-chart-local');
+    if (c3 && (cr.series_local_density || []).length) {
+      const th = cr.thresholds || {};
+      const hlines = [];
+      if (isFinite(th.warn)) hlines.push({ v: th.warn, color: 'var(--warn)', label: '警戒 ' + th.warn });
+      if (isFinite(th.danger)) hlines.push({ v: th.danger, color: 'var(--danger)', label: '危险 ' + th.danger });
+      Charts.curve(c3, [{ name: '局部峰值密度 (人/m²)', values: cr.series_local_density, color: 'var(--danger)' }], {
+        height: 182, yFloor0: true, xStart: 1, hlines: hlines,
+        bestPrefix: '峰值 ', bestSuffix: 'f',
+        fmt: v => Number(v).toFixed(2), empty: '无局部密度数据',
+      });
+    }
   }
 
   const Jobs = {
@@ -1028,37 +1089,54 @@
         // ---- 人群密度与聚集预警（后端 stats.crowd，逐帧累积后的汇总）----
         const cr = stats.crowd;
         if (cr && cr.frames) {
-          const lv = cr.peak_level || { key: 'normal', zh: '—', alert: false };
+          const lvGlobal = cr.peak_level || { key: 'normal', zh: '—', alert: false };
+          const lvLocal = cr.peak_local_level || null;
+          const lv = crowdMaxLevel(lvGlobal, lvLocal) || lvGlobal;
+          const localWins = !!(lvLocal && (CROWD_RANK[lvLocal.key] || 0) > (CROWD_RANK[lvGlobal.key] || 0));
           const th = cr.thresholds || {};
           const pct = ((cr.alert_ratio || 0) * 100).toFixed(1);
+          const pctLocal = ((cr.local_alert_ratio || 0) * 100).toFixed(1);
           let cd = '<dt>峰值人数</dt><dd>' + cr.peak_count + ' 人</dd>' +
             '<dt>平均人数</dt><dd>' + cr.avg_count + ' 人</dd>';
           if (cr.calibrated) {
             cd += '<dt>峰值密度</dt><dd>' + cr.peak_density + ' 人/m²</dd>' +
-              '<dt>平均密度</dt><dd>' + (cr.avg_density != null ? cr.avg_density : '—') + ' 人/m²</dd>';
+              '<dt>平均密度</dt><dd>' + (cr.avg_density != null ? cr.avg_density : '—') + ' 人/m²</dd>' +
+              '<dt>局部峰值</dt><dd>' +
+              (cr.peak_local_density != null ? cr.peak_local_density + ' 人/m²' : '—') +
+              (lvLocal ? '（' + U.esc(lvLocal.zh) + '）' : '') + '</dd>';
           } else {
             cd += '<dt>密度</dt><dd>未标定，只有人数，没有密度与分级</dd>';
           }
-          cd += '<dt>预警帧数</dt><dd>' + cr.alert_frames + ' / ' + cr.frames + ' 帧（' + pct + '%）</dd>' +
-            '<dt>分级阈值</dt><dd>' + (th.watch != null ? th.watch : '—') + ' / ' +
+          cd += '<dt>预警帧数</dt><dd>' + cr.alert_frames + ' / ' + cr.frames + ' 帧（' + pct + '%）</dd>';
+          if (lvLocal) {
+            cd += '<dt>局部预警帧</dt><dd>' + (cr.local_alert_frames || 0) +
+              ' / ' + cr.frames + ' 帧（' + pctLocal + '%）</dd>';
+          }
+          cd += '<dt>分级阈值</dt><dd>' + (th.watch != null ? th.watch : '—') + ' / ' +
             (th.warn != null ? th.warn : '—') + ' / ' +
             (th.danger != null ? th.danger : '—') + ' 人/m²</dd>';
+
+          const alertMsg = localWins
+            ? '局部聚集预警：峰值密度 <b>' + cr.peak_local_density + ' 人/m²</b>（' + U.esc(lv.zh) +
+              '）· 全片局部越线 ' + (cr.local_alert_frames || 0) + ' / ' + cr.frames +
+              ' 帧（' + pctLocal + '%）。'
+            : '检测到人群聚集：峰值 <b>' + cr.peak_count + ' 人</b> · 密度 <b>' + cr.peak_density +
+              ' 人/m²</b>（' + U.esc(lv.zh) + '）· 全片 ' + cr.alert_frames + ' / ' + cr.frames +
+              ' 帧越线（' + pct + '%）。';
 
           html += '<div class="sec"><div class="sec-hd"><span class="t">人群密度与聚集预警</span><div class="sp"></div>' +
             '<span class="chip ' + (CROWD_COLOR[lv.key] || '') + (lv.alert ? ' live' : '') + '">' +
             '<span class="dot"></span>峰值 ' + U.esc(lv.zh) + '</span></div>' +
             '<div class="sec-bd">' +
-            // 单靠一个 chip 太容易漏看，达到预警级别直接给一条横幅
             (lv.alert
               ? '<div class="banner is-show bad" style="position:static;transform:none;max-width:none;margin-bottom:10px">' +
-                '<svg><use href="#i-alert"/></svg><span>检测到人群聚集：峰值 <b>' + cr.peak_count +
-                ' 人</b> · 密度 <b>' + cr.peak_density + ' 人/m²</b>（' + U.esc(lv.zh) +
-                '）· 全片 ' + cr.alert_frames + ' / ' + cr.frames + ' 帧越线（' + pct + '%）。' +
-                '</span></div>'
+                '<svg><use href="#i-alert"/></svg><span>' + alertMsg + '</span></div>'
               : '') +
             '<dl class="kv kv-l">' + cd + '</dl>' +
             '<div id="crowd-chart-count" style="margin-top:12px"></div>' +
             (cr.calibrated ? '<div id="crowd-chart-density" style="margin-top:4px"></div>' : '') +
+            ((cr.series_local_density || []).length
+              ? '<div id="crowd-chart-local" style="margin-top:4px"></div>' : '') +
             (cr.calibrated ? '' :
               '<div class="fld-hint" style="margin-top:10px">在「检测」页右侧面板填写画面实际覆盖面积并应用，' +
               '再跑一次视频即可得到密度曲线与自动分级。</div>') +
@@ -3067,6 +3145,11 @@
     // 回填上次的值，否则输入框空着、但标定其实还生效，看着像没保存
     if (S.params.areaM2 != null && $('#crowd-area')) $('#crowd-area').value = S.params.areaM2;
     renderVideoCrowdTip();
+    const hm = $('#crowd-heatmap');
+    if (hm) {
+      hm.checked = S.ui.heatmap !== false;
+      hm.onchange = () => { S.ui.heatmap = hm.checked; renderStage(); };
+    }
     $('#crowd-apply').onclick = () => {
       const v = parseFloat($('#crowd-area').value);
       S.params.areaM2 = (isFinite(v) && v > 0) ? v : null;

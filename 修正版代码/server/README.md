@@ -405,6 +405,9 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 | `APP_CROWD_WATCH/WARN/DANGER` | `1.0/2.0/4.0` | 密度分级阈值（人/m²） |
 | `APP_CROWD_LOCAL_ENABLED` | `true` | 是否在人数统计后计算局部密度网格（Rust） |
 | `APP_CROWD_LOCAL_GRID_COLS/ROWS` | `4/4` | 局部网格列数 / 行数 |
+| `APP_CROWD_LOCAL_SMOOTH_ALPHA` | `0.35` | 视频局部密度网格 EMA 平滑系数 |
+| `APP_CROWD_LOCAL_CONFIRM_FRAMES/RELEASE_FRAMES` | `3/5` | 局部告警连续触发 / 解除帧数 |
+| `APP_CROWD_CHECKPOINT_FRAMES` | `300` | 视频处理中间统计落盘间隔（帧） |
 
 权重解析顺序（`weights_candidates`）
 

@@ -167,6 +167,60 @@
         ctx.restore();
       }
 
+      // 局部密度热力图（crowd.local；以画面像素坐标绘制）
+      const cr = o.crowd;
+      const loc = cr && cr.local;
+      if (o.showHeatmap !== false && loc && (loc.counts || loc.densities)) {
+        const rows = (loc.grid && loc.grid.rows) || (loc.counts ? loc.counts.length : 0) || 0;
+        const cols = (loc.grid && loc.grid.cols) ||
+          (loc.counts && loc.counts[0] ? loc.counts[0].length : 0) || 0;
+        if (rows > 0 && cols > 0) {
+          const vals = (loc.calibrated && loc.densities) ? loc.densities : loc.counts;
+          let maxV = 0;
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = +((vals[r] || [])[c] || 0);
+              if (x > maxV) maxV = x;
+            }
+          }
+          if (maxV > 0) {
+            const iw = this.img.width, ih = this.img.height;
+            const cw = iw / cols, ch = ih / rows;
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const x = +((vals[r] || [])[c] || 0);
+                if (!(x > 0)) continue;
+                const t = Math.min(1, x / maxV);
+                ctx.fillStyle = 'hsla(' + Math.round(55 - 55 * t) + ', 95%, 52%, ' +
+                  (0.10 + 0.35 * t).toFixed(3) + ')';
+                ctx.fillRect(c * cw, r * ch, cw, ch);
+              }
+            }
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255,120,60,0.35)';
+            ctx.lineWidth = 1 / v.scale;
+            for (let c = 1; c < cols; c++) {
+              ctx.beginPath(); ctx.moveTo(c * cw, 0); ctx.lineTo(c * cw, ih); ctx.stroke();
+            }
+            for (let r = 1; r < rows; r++) {
+              ctx.beginPath(); ctx.moveTo(0, r * ch); ctx.lineTo(iw, r * ch); ctx.stroke();
+            }
+            ctx.restore();
+
+            const pc = loc.peak_cell;
+            const bb = pc && pc.bbox_px;
+            if (bb && bb.length === 4) {
+              ctx.save();
+              ctx.strokeStyle = '#ff5a3c';
+              ctx.lineWidth = Math.max(1.5, 2.5 / v.scale);
+              ctx.setLineDash([6 / v.scale, 4 / v.scale]);
+              ctx.strokeRect(bb[0], bb[1], bb[2] - bb[0], bb[3] - bb[1]);
+              ctx.restore();
+            }
+          }
+        }
+      }
+
       // 对比模式：遮住右半边，露出原图
       if (st.ui.compare) {
         ctx.save();

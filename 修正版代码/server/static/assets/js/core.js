@@ -275,7 +275,7 @@
     activeId: null,
     frames: {},      // id -> {img,width,height,dets,ms,engine,device,src}
 
-    ui: { boxes: true, labels: true, index: false, conf: true, mask: false, compare: false, grid: false },
+    ui: { boxes: true, labels: true, index: false, conf: true, mask: false, compare: false, grid: false, heatmap: true },
     zoom: 1, panX: 0, panY: 0, autoFit: true,
     selected: -1, hover: -1,
     hidden: [],      // 被隐藏的类别 id

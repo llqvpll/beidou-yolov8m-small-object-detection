@@ -140,17 +140,56 @@ def analyze(
     }
 
 
+class _SeriesBuffer:
+    """有界序列：超过 max_points 后按 2 倍步长在线抽稀，保留首尾。"""
+
+    def __init__(self, max_points: int) -> None:
+        self.max_points = max(10, int(max_points))
+        self.values: list = []
+        self.stride = 1
+        self._ctr = 0
+        self._pending = None
+
+    def push(self, value) -> None:
+        self._pending = value
+        self._ctr += 1
+        if self._ctr >= self.stride:
+            self._ctr = 0
+            self.values.append(value)
+            if len(self.values) > self.max_points:
+                self.values = self.values[::2]
+                self.stride *= 2
+
+    def result(self) -> list:
+        vals = list(self.values)
+        if vals and self._pending is not None:
+            vals[-1] = self._pending
+        return vals
+
+
 class FrameSeries:
-    """视频逐帧人群累积器：记录每帧人数/密度，最后给出汇总与抽稀后的曲线。"""
+    """视频逐帧人群累积器。
+
+    序列长度固定上限（默认 300 点），超长视频在线降采样，内存不随帧数增长；
+    均值与峰值由累计量统计，不依赖序列本身。
+    """
 
     def __init__(self, max_points: int = 300) -> None:
         self.max_points = max(10, int(max_points))
-        self.counts: list[int] = []
-        self.densities: list[float] = []
+        self._counts = _SeriesBuffer(self.max_points)
+        self._densities = _SeriesBuffer(self.max_points)
+        self._local_densities = _SeriesBuffer(self.max_points)
+        self.frames = 0
+        self._sum_count = 0.0
+        self._peak_count = 0
+        self._sum_density = 0.0
+        self._n_density = 0
+        self._peak_density: float | None = None
+        self._sum_local = 0.0
+        self._n_local = 0
+        self._peak_local: float | None = None
         self.peak_level = "normal"
         self.alert_frames = 0
-        # 局部峰值密度（每帧网格里的最大格密度）与对应的等级累计
-        self.local_densities: list[float] = []
         self.peak_local_level = "normal"
         self.local_alert_frames = 0
         self.local_level_seen = False
@@ -158,9 +197,19 @@ class FrameSeries:
     def add(self, count: int, density: float | None, level: dict | None, *,
             local_peak_density: float | None = None,
             local_level: dict | None = None) -> None:
-        self.counts.append(int(count))
+        self.frames += 1
+        c = int(count)
+        self._sum_count += c
+        if c > self._peak_count:
+            self._peak_count = c
+        self._counts.push(c)
         if density is not None:
-            self.densities.append(float(density))
+            d = float(density)
+            self._sum_density += d
+            self._n_density += 1
+            if self._peak_density is None or d > self._peak_density:
+                self._peak_density = d
+            self._densities.push(d)
         if level:
             key = level.get("key", "normal")
             if _LEVEL_KEYS.index(key) > _LEVEL_KEYS.index(self.peak_level):
@@ -168,7 +217,12 @@ class FrameSeries:
             if level.get("alert"):
                 self.alert_frames += 1
         if local_peak_density is not None:
-            self.local_densities.append(float(local_peak_density))
+            lp = float(local_peak_density)
+            self._sum_local += lp
+            self._n_local += 1
+            if self._peak_local is None or lp > self._peak_local:
+                self._peak_local = lp
+            self._local_densities.push(lp)
         if local_level:
             self.local_level_seen = True
             lkey = local_level.get("key", "normal")
@@ -177,35 +231,20 @@ class FrameSeries:
             if local_level.get("alert"):
                 self.local_alert_frames += 1
 
-    def _thin(self, seq: list):
-        """均匀抽稀到 max_points 个点（保留首尾）。"""
-        n = len(seq)
-        if n <= self.max_points:
-            return list(seq)
-        step = n / float(self.max_points)
-        out = [seq[int(i * step)] for i in range(self.max_points)]
-        if out and out[-1] != seq[-1]:
-            out[-1] = seq[-1]
-        return out
-
     def summary(self, watch: float = 1.0, warn: float = 2.0,
                 danger: float = 4.0) -> dict:
-        n = len(self.counts)
-        peak_count = max(self.counts) if self.counts else 0
-        avg_count = (sum(self.counts) / n) if n else 0.0
-        peak_density = max(self.densities) if self.densities else None
-        avg_density = (sum(self.densities) / len(self.densities)) if self.densities else None
-        peak_local_density = max(self.local_densities) if self.local_densities else None
-        avg_local_density = (
-            sum(self.local_densities) / len(self.local_densities)
-            if self.local_densities else None
-        )
+        n = self.frames
+        avg_count = (self._sum_count / n) if n else 0.0
+        avg_density = (self._sum_density / self._n_density) if self._n_density else None
+        avg_local = (self._sum_local / self._n_local) if self._n_local else None
 
         return {
             "frames": n,
-            "peak_count": peak_count,
+            "peak_count": self._peak_count,
             "avg_count": round(avg_count, 2),
-            "peak_density": round(peak_density, 3) if peak_density is not None else None,
+            "peak_density": (
+                round(self._peak_density, 3) if self._peak_density is not None else None
+            ),
             "avg_density": round(avg_density, 3) if avg_density is not None else None,
             "peak_level": {
                 "key": self.peak_level,
@@ -214,15 +253,12 @@ class FrameSeries:
             },
             "alert_frames": self.alert_frames,
             "alert_ratio": round(self.alert_frames / n, 4) if n else 0.0,
-            "calibrated": bool(self.densities),
+            "calibrated": bool(self._n_density),
             "thresholds": {"watch": watch, "warn": warn, "danger": danger},
-            # 局部峰值（网格热点）随时间的汇总
             "peak_local_density": (
-                round(peak_local_density, 3) if peak_local_density is not None else None
+                round(self._peak_local, 3) if self._peak_local is not None else None
             ),
-            "avg_local_density": (
-                round(avg_local_density, 3) if avg_local_density is not None else None
-            ),
+            "avg_local_density": round(avg_local, 3) if avg_local is not None else None,
             "peak_local_level": (
                 {
                     "key": self.peak_local_level,
@@ -233,10 +269,89 @@ class FrameSeries:
             ),
             "local_alert_frames": self.local_alert_frames,
             "local_alert_ratio": round(self.local_alert_frames / n, 4) if n else 0.0,
-            # 供前端画曲线（已抽稀）
-            "series_count": self._thin(self.counts),
-            "series_density": [round(x, 3) for x in self._thin(self.densities)],
+            "series_count": self._counts.result(),
+            "series_density": [round(x, 3) for x in self._densities.result()],
             "series_local_density": [
-                round(x, 3) for x in self._thin(self.local_densities)
+                round(x, 3) for x in self._local_densities.result()
             ],
+        }
+
+
+class LocalDensitySmoother:
+    """局部密度网格的跨帧 EMA 平滑与告警滞回。
+
+    - EMA 抑制单帧检测抖动，避免热点在相邻格之间来回跳；
+    - 滞回：连续 confirm 帧达到警戒阈值才触发，连续 release 帧低于阈值才解除。
+    """
+
+    def __init__(self, alpha: float = 0.35, confirm: int = 3, release: int = 5) -> None:
+        try:
+            a = float(alpha)
+        except (TypeError, ValueError):
+            a = 0.35
+        if not math.isfinite(a):
+            a = 0.35
+        self.alpha = min(1.0, max(0.05, a))
+        self.confirm = max(1, int(confirm))
+        self.release = max(1, int(release))
+        self._grid: list[float] | None = None
+        self.rows = 0
+        self.cols = 0
+        self._above = 0
+        self._below = 0
+        self.active = False
+
+    def reset(self) -> None:
+        self._grid = None
+        self.rows = 0
+        self.cols = 0
+        self._above = 0
+        self._below = 0
+        self.active = False
+
+    def update(self, local: dict | None, *, watch: float = 1.0, warn: float = 2.0,
+               danger: float = 4.0) -> dict | None:
+        if not local or not local.get("calibrated"):
+            return None
+        dens = local.get("densities")
+        if not dens or not dens[0]:
+            return None
+        rows = len(dens)
+        cols = len(dens[0])
+        flat = [float(v) for row in dens for v in row]
+        if self._grid is None or len(self._grid) != len(flat):
+            self._grid = flat
+            self.rows, self.cols = rows, cols
+        else:
+            a = self.alpha
+            b = 1.0 - a
+            self._grid = [a * v + b * p for v, p in zip(flat, self._grid)]
+
+        peak_idx = 0
+        peak = self._grid[0]
+        for i in range(1, len(self._grid)):
+            v = self._grid[i]
+            if v > peak:
+                peak, peak_idx = v, i
+        r, c = divmod(peak_idx, cols)
+        level = level_of(peak, watch, warn, danger)
+
+        if level and level["alert"]:
+            self._above += 1
+            self._below = 0
+            if self._above >= self.confirm:
+                self.active = True
+        else:
+            self._above = 0
+            if self.active:
+                self._below += 1
+                if self._below >= self.release:
+                    self.active = False
+                    self._below = 0
+
+        return {
+            "peak_density": round(peak, 3),
+            "peak_level": level,
+            "peak_cell": {"row": r, "col": c},
+            "alert": bool(self.active),
         }

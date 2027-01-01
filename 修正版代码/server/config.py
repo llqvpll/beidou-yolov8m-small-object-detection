@@ -106,6 +106,12 @@ class Settings(BaseSettings):
     CROWD_LOCAL_ENABLED: bool = True
     CROWD_LOCAL_GRID_COLS: int = 4  # 横向网格数
     CROWD_LOCAL_GRID_ROWS: int = 4  # 纵向网格数
+    # 视频局部密度：逐帧网格做 EMA 平滑；连续 confirm 帧越线才告警，连续 release 帧回落才解除
+    CROWD_LOCAL_SMOOTH_ALPHA: float = 0.35
+    CROWD_LOCAL_CONFIRM_FRAMES: int = 3
+    CROWD_LOCAL_RELEASE_FRAMES: int = 5
+    # 视频处理过程中每 N 帧落盘一次中间统计（进程被杀也可保留已完成部分）
+    CROWD_CHECKPOINT_FRAMES: int = 300
 
     # ---- 鉴权（可选，默认关闭）----
     ENABLE_AUTH: bool = False

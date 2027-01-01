@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -86,9 +87,18 @@ async def run_video_job(
     try:
         store.update(job_id, status=JobStatus.processing)
 
+        last = {"t": 0.0, "done": -1}
+
         def progress(done: int, total: int = 0) -> None:
-            # 总帧数由推理侧从视频容器读出（比路由层的预估更准）
-            store.update(job_id, progress={"done": done, "total": total or params.get("frames") or 0})
+            # 总帧数由推理侧从视频容器读出（比路由层的预估更准）。
+            # 逐帧写 jobs.json 会造成大量磁盘 IO，这里限到约 2 次/秒；
+            # 首帧与最后一帧始终写入。
+            now = time.monotonic()
+            total_n = total or params.get("frames") or 0
+            if done != total_n and now - last["t"] < 0.5:
+                return
+            last["t"] = now
+            store.update(job_id, progress={"done": done, "total": total_n})
 
         out = await asyncio.to_thread(
             inference.predict_video,

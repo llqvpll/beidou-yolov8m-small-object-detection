@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from server.services.crowd import CLS_PEDESTRIAN, CLS_PEOPLE, FrameSeries, analyze, level_of
+from server.services.crowd import (CLS_PEDESTRIAN, CLS_PEOPLE, FrameSeries, LocalDensitySmoother,
+                                    analyze, level_of)
 
 
 def _box(x1, y1, x2, y2, cid, conf=0.9):
@@ -196,16 +197,21 @@ def test_series_uncalibrated_has_no_density_curve():
 
 
 def test_series_thinning_keeps_bounds():
-    """超长视频要抽稀，但首尾必须保留，否则曲线会"缺头少尾"。"""
+    """超长视频在线抽稀：序列有界、首尾保留，峰值统计不受抽稀影响。"""
     s = FrameSeries(max_points=10)
     for i in range(1000):
         s.add(i, float(i) / 100.0, level_of(float(i) / 100.0))
     r = s.summary()
-    assert len(r["series_count"]) == 10
-    assert len(r["series_density"]) == 10
+    assert 2 <= len(r["series_count"]) <= 10
+    assert len(r["series_density"]) == len(r["series_count"])
     assert r["series_count"][0] == 0
     assert r["series_count"][-1] == 999
+    assert r["frames"] == 1000
     assert r["peak_count"] == 999
+    assert r["peak_density"] == pytest.approx(9.99)
+    # 序列对象内部内存有界（不随帧数增长）
+    assert len(s._counts.values) <= 10
+    assert s._counts.stride > 1
 
 
 def test_series_max_points_floor():
@@ -213,4 +219,61 @@ def test_series_max_points_floor():
     s = FrameSeries(max_points=1)
     for i in range(50):
         s.add(1, 1.0, level_of(1.0))
-    assert len(s.summary()["series_count"]) == 10
+    r = s.summary()
+    assert 2 <= len(r["series_count"]) <= 10
+    assert r["frames"] == 50
+    assert r["avg_count"] == 1.0
+
+
+def test_series_memory_is_bounded():
+    """长视频逐帧累积后内部序列仍不超过上限（不会线性涨内存）。"""
+    s = FrameSeries(max_points=300)
+    for i in range(50000):
+        s.add(100 + (i % 7), 1.0 + (i % 5), level_of(1.0 + (i % 5)))
+    assert len(s._counts.values) <= 300
+    assert len(s._densities.values) <= 300
+    r = s.summary()
+    assert r["frames"] == 50000
+    assert len(r["series_count"]) <= 300
+    assert r["peak_count"] == 106
+    assert r["avg_count"] == pytest.approx(103.0, abs=1e-6)
+
+
+def _local_cell(peak: float) -> dict:
+    grid = [[0.0] * 4 for _ in range(4)]
+    grid[3][0] = peak
+    return {"calibrated": True, "densities": grid, "peak_density": peak}
+
+
+def test_smoother_ema_and_hysteresis():
+    """EMA 平滑峰值；连续 confirm 帧越线才告警，连续 release 帧回落才解除。"""
+    sm = LocalDensitySmoother(alpha=0.5, confirm=3, release=2)
+
+    # 首帧 2.0 达 warn，但还没连续 3 帧 -> 不告警
+    out = []
+    for _ in range(2):
+        r = sm.update(_local_cell(2.0))
+        out.append(r)
+    assert [x["alert"] for x in out] == [False, False]
+
+    # 第 3 帧达到 confirm -> 告警生效
+    r = sm.update(_local_cell(2.0))
+    assert r["alert"] is True
+    assert r["peak_level"]["key"] == "warn"
+    assert r["peak_density"] == pytest.approx(2.0)
+
+    # 峰值突然降到 0：EMA 未立刻归零，但即使低于阈值也需 release 帧才解除
+    r = sm.update(_local_cell(0.0))
+    assert r["alert"] is True
+    assert r["peak_density"] < 2.0
+
+    # 再给一帧低值：连续 release=2 帧，解除
+    for _ in range(3):
+        r = sm.update(_local_cell(0.0))
+    assert r["alert"] is False
+
+
+def test_smoother_ignores_uncalibrated():
+    sm = LocalDensitySmoother()
+    assert sm.update({"calibrated": False, "densities": None}) is None
+    assert sm.update(None) is None

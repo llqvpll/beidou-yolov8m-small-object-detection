@@ -251,3 +251,23 @@ def test_frame_series_without_local_stays_backward_compatible():
     assert r["peak_local_level"] is None
     assert r["series_local_density"] == []
     assert r["local_alert_frames"] == 0
+
+
+def test_plaza_crowd_hotspot_detected_despite_low_global():
+    """广场 200 人、190 人挤在左下角：全局密度正常，但局部峰值应触发预警。"""
+    crowd = [_box(80, 680, 120, 700) for _ in range(190)]
+    crowd += [_box(1000, 120, 1040, 150) for _ in range(10)]
+    assert len(crowd) == 200
+
+    r = analyze(crowd, 1280, 720, area_m2=800.0, local_cols=4, local_rows=4)
+    # 全局：200 / 800 = 0.25 人/m² -> 正常
+    assert r["density"] == pytest.approx(0.25)
+    assert r["level"]["key"] == "normal"
+    # 局部：左下格 190 / 50 = 3.8 人/m² -> 警戒
+    assert r["local"]["peak_density"] == pytest.approx(3.8)
+    assert r["local"]["peak_level"]["key"] == "warn"
+    assert r["local"]["peak_cell"]["row"] == 3
+    assert r["local"]["peak_cell"]["col"] == 0
+    assert r["risk_level"]["key"] == "warn"
+    assert r["risk_basis"] == "local_peak"
+    assert r["alert"] is True
