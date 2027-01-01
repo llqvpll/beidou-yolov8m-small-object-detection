@@ -1,12 +1,4 @@
-"""北斗短报文编码测试。
-
-测试重点在**约束下的行为**，而不是"随便编一条能不能解回来"：
-长度上限、超长降级、CRC 检出、以及"空值不许被编成 0"。
-
-长度口径来源：《新时代的中国北斗》白皮书（2022-11）
-* 区域短报文 14000 bit（1000 个汉字）
-* 全球短报文 560 bit（40 个汉字）
-"""
+"""北斗短报文编码测试。"""
 from __future__ import annotations
 
 import pytest
@@ -41,8 +33,7 @@ class TestLengthConstraint:
         assert sms.decode(e.text).site is None
 
     def test_global_reduces_coord_precision_to_match_fix_accuracy(self):
-        """全球档经纬度只保留 4 位小数（≈11 m），与单点定位精度匹配。
-        写更多位是虚假精度 —— 基准点本身就没那么准。"""
+        """全球档经纬度只保留 4 位小数（≈11 m），与单点定位精度匹配。"""
         e = sms.encode(_alert(), channel="global")
         assert "112.9388" in e.text
         assert "112.938812" not in e.text

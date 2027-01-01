@@ -1,19 +1,4 @@
-"""视频推理链路测试。
-
-分两层：
-
-- **纯单元**（不依赖 ultralytics / 权重）：编码器探测、回读帧数、绘制函数
-  （``draw_detections_bgr`` 是视频逐帧复用的入口，必须能直接吃 ndarray 并返回 ndarray）。
-- **集成**（需要 ultralytics + 正式权重 + 至少一张 VisDrone 原图）：用**无标注**原图
-  合成一段小视频，跑完整 ``predict_video``，断言
-
-    1. 回读帧数 == 输入帧数（写出完整；编码器"假成功"会在这里暴露）
-    2. 输出字节 != 输入字节（曾经的 bug：结果就是上传的原片，字节数完全一致）
-    3. 输出帧相对输入帧确有改动，且改动像素量级与检测框相符
-    4. 结果文件名不以 ``input`` 开头（避免与上传件同名）
-
-  依赖缺失时优雅跳过，保证在 CI / 任意机器上一键可跑。
-"""
+"""视频推理链路测试。"""
 from __future__ import annotations
 
 import sys
@@ -54,11 +39,7 @@ def test_codec_order_puts_pref_first():
 
 
 def test_codec_order_ignores_unknown_pref():
-    """配置了候选表之外的编码器时要**忽略并告警**，不能插到最前。
-
-    OpenCV 遇到未知 fourcc 会静默换成默认编码器（ZZZZ → mp4v），若我们照单汇报，
-    就等于对外宣称用了一个根本没生效的编码器。
-    """
+    """配置了候选表之外的编码器时要忽略并告警，不能插到最前。"""
     order = _codec_order("ZZZZ")
     assert all(c[0] != "ZZZZ" for c in order), order
 
@@ -165,10 +146,7 @@ def test_empty_detections_draws_nothing():
 
 # ============================ 集成 ============================ #
 def _build_clean_video(dst: Path, n_img: int = 2, repeat: int = 3, w: int = 640, h: int = 384) -> int:
-    """用**无标注**的 VisDrone 原图合成输入视频，返回总帧数。
-
-    关键：输入本身没有任何框，所以输出帧一旦出现框，就一定是我们自己画的。
-    """
+    """用无标注的 VisDrone 原图合成输入视频，返回总帧数。"""
     import cv2
 
     imgs = sorted(VISDRONE_VAL.glob("*.jpg"))[:n_img]
@@ -193,12 +171,7 @@ def _build_clean_video(dst: Path, n_img: int = 2, repeat: int = 3, w: int = 640,
 
 
 def test_predict_video_end_to_end(tmp_path):
-    """完整视频推理：帧数守恒 + 字节不同 + 真有框 + 结果名不含 input。
-
-    **输出目录特意取中文名**：``avc1`` 在 Windows 上打不开含非 ASCII 字符的路径
-    （mp4v/XVID 却可以），本项目实际目录就叫「新建文件夹」，所以这是必须覆盖的场景。
-    实现上是"先写 ASCII 临时目录、校验通过再搬过来"，本用例同时守住这条回归。
-    """
+    """完整视频推理：帧数守恒 + 字节不同 + 真有框 + 结果名不含 input。"""
     pytest.importorskip("ultralytics")
     if not VISDRONE_VAL.is_dir() or not list(VISDRONE_VAL.glob("*.jpg")):
         pytest.skip(f"本机无 VisDrone 原图（{VISDRONE_VAL}），跳过视频端到端")

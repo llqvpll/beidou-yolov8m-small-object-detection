@@ -1,11 +1,4 @@
-"""
-一键安装：把自定义模块写入 ultralytics 源码。
-
-用法：
-    python install_custom_modules.py
-
-幂等：重复运行不会重复插入；原文件会备份为 *.bak。
-"""
+"""一键安装：把自定义模块写入 ultralytics 源码。"""
 import os
 import sys
 

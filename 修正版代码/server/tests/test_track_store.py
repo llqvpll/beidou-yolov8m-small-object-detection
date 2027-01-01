@@ -1,8 +1,4 @@
-"""存储卡日志的导入回执与轨迹服务。
-
-重点在**诊断**：MCU 写卡的格式事先无法穷举，所以"文件丢进去没反应"必须能自我解释，
-而不是让用户反复猜。这里锁住诊断内容的正确性。
-"""
+"""存储卡日志的导入回执与轨迹服务。"""
 from __future__ import annotations
 
 import pytest
@@ -18,7 +14,7 @@ GGA_C = "$GNGGA,120002,2809.5200,N,11256.4200,E,1,10,0.6,51.0,M,10.0,M,,*6B"
 RMC_C = "$GNRMC,120002,A,2809.5200,N,11256.4200,E,0.4,092.0,170926,,,A*68"
 
 # 用户实际路线的样子：MCU 把「时间戳 + 原始语句」写进卡。
-# 时间戳与语句里的 UTC 一致（12:00:00）—— 不一致的情形另有用例专测。
+# 时间戳与语句里的 UTC 一致（12:00:00），不一致的情形另有用例专测。
 MCU_LOG = "\n".join([
     "# ATGM336H 开机",
     "2026-09-17T12:00:00.000Z," + GGA_A,
@@ -31,9 +27,7 @@ MCU_LOG = "\n".join([
 
 
 def _write(tmp_path, text, name="card.log"):
-    """写日志夹具。**必须 newline=""**：Windows 上 write_text 会把 \n 翻成 \r\n，
-    夹具里再写 \r\n 就成了 \r\r\n，而 splitlines() 把孤立 \r 也算换行 → 凭空多出空行。
-    """
+    """写日志夹具。必须 newline=""：Windows 上 write_text 会把"""
     p = tmp_path / name
     with open(p, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
@@ -63,7 +57,7 @@ def test_diagnose_reports_stamp_format(tmp_path):
 
 
 def test_diagnose_keeps_sample_lines_so_format_mismatch_is_visible(tmp_path):
-    """认不出的行必须原样回显 —— 这是用户唯一能自己判断"差在哪"的线索。"""
+    """认不出的行必须原样回显，这是用户唯一能自己判断"差在哪"的线索。"""
     log = MCU_LOG.replace("2026-09-17T12:00:02.000Z,", "T=2026/09/17 12:00:02,", 1)
     tr = NmeaTrack.load(str(_write(tmp_path, log)))
     d = tr.diagnose()
@@ -73,10 +67,7 @@ def test_diagnose_keeps_sample_lines_so_format_mismatch_is_visible(tmp_path):
 
 
 def test_comments_and_blank_lines_are_counted_separately(tmp_path):
-    """自己写的文件头注释不该被报成"没解析成定位点"。
-
-    混在一起报数会吓到用户（"怎么有 3 行错了"），真正的问题反而被淹掉。
-    """
+    """自己写的文件头注释不该被报成"没解析成定位点"。"""
     log = "# 开机\n; 说明\n\n" + "\n".join([
         "2026-09-17T12:00:00.000Z," + GGA_A,
         "2026-09-17T12:00:00.000Z," + RMC_A,
@@ -132,11 +123,7 @@ def test_clock_offset_is_zero_when_stamp_matches_sentence_utc(tmp_path):
 
 
 def test_clock_offset_detects_local_time_rtc(tmp_path):
-    """MCU 的 RTC 常按本地时区走，而语句里的 UTC 是卫星给的。
-
-    差整整 8 小时时，拿日志时间戳去对本地时间的视频反而能对上，
-    拿语句 UTC 去对就会整体偏 8 小时 —— 不把这个差值报出来，用户只会觉得"对不齐"。
-    """
+    """MCU 的 RTC 常按本地时区走，而语句里的 UTC 是卫星给的。"""
     log = "\n".join([
         "2026-09-17T20:00:00.000Z," + GGA_A,   # 本地 UTC+8，比语句 UTC 快 8 小时
         "2026-09-17T20:00:00.000Z," + RMC_A,
@@ -242,10 +229,7 @@ def test_at_before_import_is_none():
 
 
 def test_at_unaligned_falls_back_to_track_start_and_says_so(tmp_path):
-    """没对齐时按"视频 0 秒 = 日志起点"给结果，但必须标 aligned=False。
-
-    假装已经对齐会让用户以为时间轴是准的 —— 比不给结果更糟。
-    """
+    """没对齐时按"视频 0 秒 = 日志起点"给结果，但必须标 aligned=False。"""
     svc = _svc()
     svc.load(_write(tmp_path, MCU_LOG))
     fix = svc.at(0.5)
@@ -343,10 +327,7 @@ def test_known_suffix_helper():
 
 def _synth_log(epochs: int, *, gsv: bool = True, gsv_every: int = 1,
                const_gsv: bool = False) -> str:
-    """造一份 N 历元的日志，校验和用真算的（否则会被 verify 丢掉，测试就白测了）。
-
-    ``const_gsv``：GSV 内容恒定（用来验证去重内联确实生效）。
-    """
+    """造一份 N 历元的日志，校验和用真算的（否则会被 verify 丢掉，测试就白测了）。"""
     from server.services.nmea import checksum_of
 
     def s(payload: str) -> str:
@@ -370,7 +351,7 @@ def _synth_log(epochs: int, *, gsv: bool = True, gsv_every: int = 1,
 
 
 def _dm(v: float) -> str:
-    """十进制度 → NMEA 的 ddmm.mmmm（这里只做北纬/东经，够用了）。"""
+    """十进制度 -> NMEA 的 ddmm.mmmm（这里只做北纬/东经，够用了）。"""
     d = int(v)
     return f"{d:02d}{(v - d) * 60:07.4f}"
 
@@ -385,10 +366,7 @@ def test_scrub_points_are_thinned_but_keep_the_last_epoch(tmp_path):
 
 
 def test_scrub_satellites_are_interned_not_duplicated(tmp_path):
-    """卫星明细必须去重成一张表 —— 逐点各存一份会让载荷膨胀几十倍。
-
-    这里是同一份星座连续 40 个历元：内联后应该**只有 1 条**。
-    """
+    """卫星明细必须去重成一张表，逐点各存一份会让载荷膨胀几十倍。"""
     tr = NmeaTrack.load(str(_write(tmp_path, _synth_log(40, const_gsv=True), name="same.log")))
     pts, _, sats = tr.scrub_points()
     assert len(sats) == 1, f"同样的 GSV 列表应只留一条，实际 {len(sats)} 条"
@@ -397,7 +375,7 @@ def test_scrub_satellites_are_interned_not_duplicated(tmp_path):
 
 
 def test_scrub_payload_does_not_grow_with_epoch_count(tmp_path):
-    """真正的目的：日志变长时载荷**只按点数线性增长**，不按"点数 × 卫星数"增长。"""
+    """真正的目的：日志变长时载荷只按点数线性增长，不按"点数 × 卫星数"增长。"""
     import json
 
     a = NmeaTrack.load(str(_write(tmp_path, _synth_log(20, const_gsv=True), name="a.log")))
@@ -414,7 +392,7 @@ def test_scrub_payload_does_not_grow_with_epoch_count(tmp_path):
 def test_scrub_satellite_table_grows_with_distinct_constellations(tmp_path):
     tr = NmeaTrack.load(str(_write(tmp_path, _synth_log(20, gsv_every=1), name="var.log")))
     _, _, sats = tr.scrub_points()
-    # PRN 按 3,4,5,6,7 循环 → 最多 5 条不同的列表
+    # PRN 按 3,4,5,6,7 循环 -> 最多 5 条不同的列表
     assert 1 < len(sats) <= 5
 
 
@@ -427,7 +405,7 @@ def test_scrub_points_do_not_carry_the_satellite_array_inline(tmp_path):
 
 
 def test_scrub_points_without_gsv_use_none_index(tmp_path):
-    """没收到 GSV 是**有效信息**（不是 0 号卫星），必须与"表里第 0 条"区分开。"""
+    """没收到 GSV 是有效信息（不是 0 号卫星），必须与"表里第 0 条"区分开。"""
     tr = NmeaTrack.load(str(_write(tmp_path, _synth_log(5, gsv=False), name="nogsv.log")))
     pts, _, sats = tr.scrub_points()
     assert sats == []
@@ -440,7 +418,7 @@ def test_scrub_points_on_empty_track_is_empty():
 
 
 def test_service_state_includes_scrub_series_and_table(tmp_path):
-    """前端只发这一个请求就要能拖动时间轴 —— 序列必须在 state 里。"""
+    """前端只发这一个请求就要能拖动时间轴，序列必须在 state 里。"""
     svc = _svc()
     svc.load(_write(tmp_path, MCU_LOG))
     st = svc.state()

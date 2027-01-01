@@ -1,21 +1,4 @@
-"""环境自检与修复 —— 解决"pip list 里装了，import 却 ModuleNotFoundError"。
-
-典型症状：
-    ModuleNotFoundError: No module named 'cv2'
-    但 `pip list | findstr opencv` 明明显示 opencv-python 已安装。
-
-原因：site-packages 里的包目录被部分或整体删掉，只剩 `*.dist-info` 元数据。
-     常见诱因：磁盘清理工具、杀软隔离、被中断的 pip 卸载（pip 卸载会先改名成 `~xxx` 再删）。
-
-用法：
-    python 环境自检.py            # 只体检，不改动任何文件
-    python 环境自检.py --fix      # 对体检出的受损包执行覆盖式重装
-    python 环境自检.py --fix 包名1 包名2   # 只修指定的包
-
-修复策略：`pip install --ignore-installed --no-deps <包>`
-    --ignore-installed 跳过卸载、直接覆盖写入（避开"卸载删一半"的老路）
-    --no-deps          不顺手升级别的包，避免把环境越修越乱
-"""
+"""环境自检与修复，解决"pip list 里装了，import 却 ModuleNotFoundError"。"""
 from __future__ import annotations
 
 import glob

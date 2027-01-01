@@ -1,12 +1,4 @@
-"""
-运行时挂接：NWD 损失 + 自定义模块安装检查。
-
-- ensure_installed()：检查 3 个自定义模块是否已装进 ultralytics；
-  没有则自动调用 installer 打补丁（需要重启进程生效）。
-- use_nwd_loss()：把 ultralytics 的 BboxLoss 换成 NWD 版本。
-  这一项 **不需要改源码**：v8DetectionLoss.__init__ 在调用时才从模块全局解析
-  BboxLoss，因此直接替换 ultralytics.utils.loss.BboxLoss 即可生效。
-"""
+"""运行时挂接：NWD 损失 + 自定义模块安装检查。"""
 import os
 import sys
 
@@ -33,7 +25,7 @@ def ensure_installed(auto: bool = True, verbose: bool = True) -> bool:
         print("[register] 检测到自定义模块未安装，正在自动安装 ...")
     installer.install(verbose=verbose)
     print(
-        "\n[register] 已写入 ultralytics 源码，需要**重启 Python 进程**后生效。\n"
+        "\n[register] 已写入 ultralytics 源码，需要重启 Python 进程后生效。\n"
         "           请重新运行本脚本，第二次运行即可正常开始训练。\n"
     )
     raise SystemExit(0)

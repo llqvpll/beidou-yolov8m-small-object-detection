@@ -1,7 +1,4 @@
-"""轨迹接口：导入 / 状态 / 按时刻取帧 / 对齐 / 清除。
-
-服务是进程内单例，所以每个用例先清空，避免互相影响。
-"""
+"""轨迹接口：导入 / 状态 / 按时刻取帧 / 对齐 / 清除。"""
 from __future__ import annotations
 
 import io
@@ -151,7 +148,7 @@ def test_import_unparseable_log_reports_hints(client):
     assert j["ok"] is False
     assert j["diagnose"]["count"] == 0
     assert j["diagnose"]["hints"]
-    # 文件本身没问题，是内容认不出 —— 不该返回 4xx/5xx
+    # 文件本身没问题，是内容认不出，不该返回 4xx/5xx
     assert r.status_code == 200
 
 
@@ -177,11 +174,7 @@ def test_import_strips_path_from_filename(client):
 # ---------------------------------------------------------------- 本地插值序列
 
 def test_state_carries_the_scrub_series_for_local_interpolation(client):
-    """前端拖时间轴**一次请求都不发**，全靠这一份序列 —— 它必须随状态一起下发。
-
-    这是被实测事故逼出来的契约：原先拖动时逐帧调 ``/track/at``，一秒 60 次，
-    把浏览器的连接池拖死（请求全部挂到 120 s 客户端超时）。
-    """
+    """前端拖时间轴一次请求都不发，全靠这一份序列，它必须随状态一起下发。"""
     _import(client)
     j = client.get(f"{API}/track").json()
     assert j["loaded"] is True
@@ -189,7 +182,7 @@ def test_state_carries_the_scrub_series_for_local_interpolation(client):
     assert j["scrub_stride"] == 1
     assert isinstance(j["scrub_sats"], list)
     row = j["scrub"][0]
-    # 序列里必须是**日志时间轴**上的 t，前端配合 summary.origin_s 换算视频时刻
+    # 序列里必须是日志时间轴上的 t，前端配合 summary.origin_s 换算视频时刻
     assert row["t"] == j["summary"]["t0"]
     for key in ("lat", "lon", "alt", "hdop", "fix_quality", "satellites_used", "usable", "utc"):
         assert key in row, f"本地插值要用 {key}"

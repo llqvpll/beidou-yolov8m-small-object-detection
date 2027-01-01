@@ -1,4 +1,4 @@
-# 北斗·改进YOLOv8m 推理后端 —— 一键部署
+# 北斗·改进YOLOv8m 推理后端，一键部署
 # 用法（在 修正版代码/ 目录下）：
 #   docker compose -f server/docker-compose.yml up --build
 services:

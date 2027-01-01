@@ -38,18 +38,11 @@ class GnssSatellite(BaseModel):
 
 
 class AccuracyTierInfo(BaseModel):
-    """定位精度档位。
-
-    为什么要有这一层：界面上"实时定位"这四个字把单点解（≈9 m 量级）和 RTK 固定解
-    （厘米级）说成了同一件事，而下游的坐标换算却按同一个 GSD 在推。用户看到
-    "实时定位"就以为坐标可信 —— 档位就是用来打破这个默认假设的。
-
-    ``key`` 判不出来时整体为 None，**不退化为"单点定位"**。
-    """
+    """定位精度档位。"""
 
     key: str                          # single | sbas | ppp | float | fixed
     zh: str                           # 单点定位 / 星基增强 / 精密单点定位 / ...
-    level_m: float | None = None      # 该档位的**系统能力量级**（米），非本机实测
+    level_m: float | None = None      # 该档位的系统能力量级（米），非本机实测
     detail: str = ""
     # 重要：level_m 是"北斗该服务的能力指标"，不是"本机实测精度"。
     # 本机实测需要静态观测比对已知点，属后续工作。
@@ -57,13 +50,7 @@ class AccuracyTierInfo(BaseModel):
 
 
 class TimeBaseInfo(BaseModel):
-    """北斗时间基准（授时）。
-
-    把 NMEA 的 UTC 从"一个显示字段"升级为"一条可核对的时间基准"：
-    既说明时间从哪里来，也给出它与本机时钟的偏差。
-
-    ``delta_s`` 为正表示**本机时钟慢了**（北斗时间走在前头）。
-    """
+    """北斗时间基准（授时）。"""
 
     utc: str | None = None            # 北斗 UTC 字面量
     utc_epoch: float | None = None    # UTC 秒值；无日期时为 None
@@ -75,11 +62,7 @@ class TimeBaseInfo(BaseModel):
 
 
 class SatelliteComposition(BaseModel):
-    """可见卫星的星座构成。
-
-    ``used_by_constellation`` 恒为 None：合并语句（GN）里拆不出"参与解算"的
-    星座归属。可见数能拆（GSV 分星座播发），参与解算数拆不了 —— 不按比例摊派。
-    """
+    """可见卫星的星座构成。"""
 
     available: bool = False
     visible_total: int | None = None
@@ -92,12 +75,7 @@ class SatelliteComposition(BaseModel):
 
 
 class BeidouInfo(BaseModel):
-    """北斗/GNSS 定位帧。
-
-    字段全部可空：**"没有定位"必须是可表达的状态**。
-    历史上这里是非空 float 并回退到一组写死的演示坐标，结果是"没插模块"和
-    "模块正常定位"在接口上长得一模一样 —— 正是最危险的那种静默错误。
-    """
+    """北斗/GNSS 定位帧。"""
 
     # ---- 基础（向后兼容，但改为可空）----
     lat: float | None = None
@@ -138,13 +116,13 @@ class BeidouInfo(BaseModel):
     checksum_errors: int = 0
     message: str | None = None
 
-    # ---- 像素→地理换算的元信息 ----
+    # ---- 像素->地理换算的元信息 ----
     gsd_m_per_px: float = 0.0        # 当前使用的地面采样距离
     gsd_calibrated: bool = False     # True=实测标定；False=未标定
     estimated: bool = False          # True=目标坐标是按估算 GSD 推出的示意值
 
     # ---- 精度档位 / 授时 / 星座构成（2026-09 新增，用于强化北斗主题结合）----
-    # 三者都遵循同一条原则：**判不出来就是 None + 说明原因**。
+    # 三者都遵循同一条原则：判不出来就是 None + 说明原因。
     accuracy_tier: AccuracyTierInfo | None = None
     accuracy_message: str | None = None
     timebase: TimeBaseInfo | None = None
@@ -181,11 +159,7 @@ class CrowdLevel(BaseModel):
 
 
 class CrowdInfo(BaseModel):
-    """单帧（图像）人群统计结果。
-
-    ``density`` / ``level`` 仅在已标定画面面积（area_m2 或 meters_per_px）时才有值；
-    未标定时只给 ``count`` 与尺度无关的 ``occupancy_ratio``，不给假密度。
-    """
+    """单帧（图像）人群统计结果。"""
     count: int
     count_pedestrian: int
     count_people: int

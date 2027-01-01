@@ -1,38 +1,4 @@
-"""局部人群密度（local crowd density）—— Rust 加速 + 纯 Python 回退。
-
-## 为什么要"局部"
-
-原来的 ``crowd.analyze`` 只用 **整帧人数 / 整帧面积** 算一个全局密度：
-
-    density = 全画面加权人数 / 画面总面积
-
-它会把"画面角落挤成一团、其余地方空着"的场景**平均掉**——全局密度看着
-很正常，但那个角落已经即将发生踩踏。本模块把画面切成 ``cols × rows``
-的网格，逐格统计人数并换算成 **局部密度（人/m²）**，取峰值格作为热点，
-用同一套阈值分级，从而把这类局部聚集提前报出来。
-
-## 算法（与 ``rust_density/src/lib.rs`` 完全一致）
-
-1. 画面按 ``cols × rows`` 网格等分（默认 4×4 = 16 格）。
-2. 每个人按 **落脚点**（bbox 底边中点 ``((x1+x2)/2, y2)``）归入所在格：
-   ``pedestrian``(0) 记 1.0，``people``(1) 记 ``people_weight``，其它类别忽略。
-   用落脚点而不是中心点，是因为俯拍透视下"脚站在哪"才对应到地面上的位置。
-3. 单元格密度 = 单元格加权人数 / 单元格面积；单元格面积 = 画面总面积 / 格数。
-   **未标定画面面积时不算密度**（``densities=None``），只给局部人数——
-   和 ``crowd.analyze`` "不给拍脑袋的假密度" 是同一原则。
-4. 峰值格 = 人数最多的格（均匀网格下即密度最大格），按同样的阈值分级
-   （``normal / watch / warn / danger``）。
-5. 另给出两个辅助量：
-   - ``concentration = 峰值密度 / 全局平均密度``（≥1，越大说明越集中）；
-   - ``peak_share = 峰值格人数 / 总人数``（0~1）。
-
-## 引擎选择
-
-``engine="auto"``（默认）优先加载 Rust 动态库（``server/native/`` 或
-``rust_density/target/{release,debug}/``，也可用环境变量 ``LOCAL_DENSITY_LIB``
-指定路径），加载失败自动回退到纯 Python 实现，两边结果一致。
-构建方法见 ``rust_density/README.md``。
-"""
+"""局部人群密度（local crowd density），Rust 加速 + 纯 Python 回退。"""
 from __future__ import annotations
 
 import ctypes
@@ -290,11 +256,7 @@ def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn,
 # Rust 调用
 # --------------------------------------------------------------------------- #
 def _compute_rust(lib, boxes, width, height, cols, rows, area, weight, watch, warn, danger):
-    """调用 Rust 动态库；返回 (counts, densities, stats) 或 None。
-
-    任何转换/调用异常都吞掉返回 None，由调用方回退到纯 Python 实现
-    （后者逐框容错，能处理 5 元组、混合长度、NaN 等脏输入）。
-    """
+    """调用 Rust 动态库；返回 (counts, densities, stats) 或 None。"""
     try:
         ncells = cols * rows
         P = ctypes.POINTER(ctypes.c_double)
@@ -454,17 +416,7 @@ def local_density(
     rows: int = 4,
     engine: str = "auto",
 ) -> dict:
-    """计算局部人群密度网格与热点。
-
-    :param boxes: ``[(x1, y1, x2, y2, class_id, conf), ...]`` 或 ndarray(N,6)
-    :param width: 画面宽（像素）
-    :param height: 画面高（像素）
-    :param area_m2: 画面实际覆盖面积（m²）；``None`` 表示未标定（不计算密度）
-    :param people_weight: ``people`` 类每框折算人数（默认 1.0）
-    :param watch/warn/danger: 密度阈值（人/m²）
-    :param cols/rows: 网格列数/行数（默认 4×4）
-    :param engine: ``auto`` | ``rust`` | ``python``
-    """
+    """计算局部人群密度网格与热点。"""
     try:
         cols = int(cols)
         rows = int(rows)

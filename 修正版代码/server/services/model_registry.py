@@ -1,11 +1,4 @@
-"""模型注册表（借鉴 roboflow/inference 的 ModelManager 思路）。
-
-职责：
-  - 进程内单例，懒加载并缓存 YOLO 模型；
-  - 启动期确保自定义模块已注册进 ultralytics（写补丁，零侵入）；
-  - 自动探测 CUDA / 选择可用权重；
-  - 双模式：可用则 ``real``，否则优雅降级为 ``demo``（接口永不崩）。
-"""
+"""模型注册表（借鉴 roboflow/inference 的 ModelManager 思路）。"""
 from __future__ import annotations
 
 import logging
@@ -175,11 +168,7 @@ class ModelRegistry:
 
     # ------------------------------------------------------------------ #
     def _ensure_engine(self) -> bool:
-        """确保推理引擎（ultralytics + 自定义模块）已就绪。
-
-        切换模型前调用：引擎可能尚未初始化（例如 ``FORCE_DEMO`` 之外的
-        懒加载路径），此处补齐注册而不重跑整条 ``ensure_ready`` 的权重探测。
-        """
+        """确保推理引擎（ultralytics + 自定义模块）已就绪。"""
         try:
             import importlib.util
 
@@ -202,11 +191,7 @@ class ModelRegistry:
             return False
 
     def switch_model(self, weight_path: str) -> dict:
-        """在进程内切换当前加载的权重（单例原地替换，不重启进程）。
-
-        返回 ``{"ok": True, ...}`` 或 ``{"ok": False, "error": ...}``。
-        失败时会尽量回退到切换前的权重，保证服务不被破坏。
-        """
+        """在进程内切换当前加载的权重（单例原地替换，不重启进程）。"""
         candidates = self.settings.weights_candidates
         if weight_path not in candidates:
             return {"ok": False, "error": "该权重不在可选列表内，拒绝加载（防止任意路径注入）"}
@@ -221,7 +206,7 @@ class ModelRegistry:
             self._load(weight_path)
             self.mode = "real"
             self.error = None
-            log.info("已切换模型 → %s @ %s", weight_path, self.device)
+            log.info("已切换模型 -> %s @ %s", weight_path, self.device)
             return {
                 "ok": True,
                 "loaded_variant": self.loaded_variant,

@@ -26,10 +26,7 @@ def readyz() -> dict:
 
 @router.get("/info", summary="服务信息")
 def info() -> dict:
-    """服务元信息。
-
-    注意：这里**不能**用 ``/``，否则会挡住挂在根路径的前端页面。
-    """
+    """服务元信息。"""
     s = get_settings()
     return {
         "project": s.PROJECT_NAME,

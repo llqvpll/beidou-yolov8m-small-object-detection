@@ -1,18 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-北斗 + 改进 YOLOv8m 小目标识别辅助系统 · Web 启动器
-================================================
-职责：
-  1) 把自定义模块（EMA/DySample/DualConv/GSConv/VoVGSCSP）注册进 ultralytics；
-  2) 检查 Web 运行所需依赖（flask/cv2/numpy）；
-  3) 自动探测 CUDA：有卡用 GPU，无卡回落 CPU；
-  4) 启动 Flask（若 ultralytics/权重缺失，自动进入「演示模式」，页面仍可用）。
-
-用法：
-    python start_web.py            # 默认 5000 端口
-    PORT=8080 python start_web.py  # 自定义端口
-"""
+"""北斗 + 改进 YOLOv8m 小目标识别辅助系统 · Web 启动器"""
 import os
 import sys
 import subprocess
@@ -47,7 +35,7 @@ def check_web_deps():
         except ImportError:
             missing.append(mod)
     if missing:
-        print(f"  [缺失] {missing} —— 请先安装：")
+        print(f"  [缺失] {missing}，请先安装：")
         print(f"          pip install {' '.join(missing)}")
         sys.exit(1)
     print("  [OK] flask / cv2 / numpy / PIL 就绪")

@@ -2,8 +2,7 @@ function make_figures(csvPath, outDir)
 %MAKE_FIGURES  从 ultralytics 的 results.csv 重绘训练曲线（MATLAB 版）。
 %
 % 为什么不直接用 run 目录里现成的 results.png：
-%   那张图是 ultralytics 在训练结束时画的，而页面上的 KPI 是另一套口径 ——
-%   KPI 取「mAP50 峰值」那一轮（epoch 74），best.pt 却按 fitness
+%   那张图是 ultralytics 在训练结束时画的，而页面上的 KPI 是另一套口径，%   KPI 取「mAP50 峰值」那一轮（epoch 74），best.pt 却按 fitness
 %   （0.1*mAP50 + 0.9*mAP50-95）取「第 66 轮」。两者差 0.4 个百分点，
 %   同屏出现就像数据是拼凑的。这里直接读 results.csv 重画，
 %   与页面曲线、KPI 同源，口径不会再打架。
@@ -171,7 +170,7 @@ end
 
 function save_fig(f, outDir, name)
 % Padding='figure' 保留整张画布，不要 tight 裁剪。
-% 默认的 tight 裁剪会把标题顶端切掉一行 —— exportgraphics 不报错，
+% 默认的 tight 裁剪会把标题顶端切掉一行，exportgraphics 不报错，
 % 只是悄悄少几行像素。
 p = fullfile(outDir, name);
 exportgraphics(f, p, 'Resolution', 200, 'BackgroundColor', 'white', 'Padding', 'figure');

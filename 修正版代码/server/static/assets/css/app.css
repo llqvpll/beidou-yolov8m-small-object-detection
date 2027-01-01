@@ -1,15 +1,15 @@
 /* ============================================================================
-   北斗 · 改进 YOLOv8m 小目标识别辅助系统 — 前端设计系统
+   北斗 · 改进 YOLOv8m 小目标识别辅助系统：前端设计系统
    ----------------------------------------------------------------------------
    设计语言参考（均为 GitHub 高收藏项目）：
-     · shadcn/ui         — 令牌驱动的中性色板、统一圆角、focus ring
-     · Vercel Geist      — 单色精度、等宽数字、发丝级边框
-     · Linear            — 深色表面层次、命令面板、键盘优先、克制动效
-     · Radix / Base UI   — 完整可访问的组件状态（hover/active/disabled/focus）
-     · Tremor / Grafana  — 高密度数据磁贴、迷你趋势线
-     · supervision       — CV 标注画布的专业交互范式
-     · Tailwind          — 4px 间距栅格纪律
-   结构：令牌 → 基础 → 布局骨架 → 基础组件 → 业务组件 → 视图 → 覆盖层 → 响应式
+     · shadcn/ui：令牌驱动的中性色板、统一圆角、focus ring
+     · Vercel Geist：单色精度、等宽数字、发丝级边框
+     · Linear：深色表面层次、命令面板、键盘优先、克制动效
+     · Radix / Base UI：完整可访问的组件状态（hover/active/disabled/focus）
+     · Tremor / Grafana：高密度数据磁贴、迷你趋势线
+     · supervision：CV 标注画布的专业交互范式
+     · Tailwind：4px 间距栅格纪律
+   结构：令牌 -> 基础 -> 布局骨架 -> 基础组件 -> 业务组件 -> 视图 -> 覆盖层 -> 响应式
    ========================================================================== */
 
 /* ---------------------------------------------------------------- 1. 令牌 */
@@ -62,7 +62,7 @@
   --z-palette: 70;
 }
 
-/* 深色主题（默认）—— 参考 Linear 的表面层次 */
+/* 深色主题（默认），参考 Linear 的表面层次 */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
@@ -220,7 +220,7 @@ code {
   overflow: hidden;
 }
 
-/* —— 左侧图标栏 —— */
+/*，左侧图标栏，*/
 .rail {
   background: var(--panel);
   border-right: 1px solid var(--line);
@@ -286,7 +286,7 @@ code {
 .rail-btn:hover::after { opacity: 1; transform: translateY(-50%) translateX(0); }
 .rail-spacer { flex: 1; }
 
-/* —— 主壳 —— */
+/*，主壳，*/
 .shell {
   display: grid;
   grid-template-rows: var(--topbar-h) 1fr var(--status-h);
@@ -294,7 +294,7 @@ code {
   overflow: hidden;
 }
 
-/* —— 顶栏 —— */
+/*，顶栏，*/
 .topbar {
   display: flex;
   align-items: center;
@@ -350,7 +350,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* —— 视图容器 —— */
+/*，视图容器，*/
 .views { position: relative; min-height: 0; overflow: hidden; }
 .view {
   position: absolute; inset: 0;
@@ -360,7 +360,7 @@ kbd {
 .view.is-active { display: grid; animation: viewIn var(--dur-3) var(--ease-out) both; }
 @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } }
 
-/* —— 状态栏 —— */
+/*，状态栏，*/
 .statusbar {
   display: flex; align-items: center; gap: var(--sp-3);
   padding: 0 var(--sp-4);
@@ -755,7 +755,7 @@ kbd {
 /* ---------------------------------------------------------------- 5. 检测台视图 */
 #view-detect { grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w); }
 
-/* —— 左栏：源 + 参数 —— */
+/*，左栏：源 + 参数，*/
 .col-l, .col-r { border-right: 1px solid var(--line); }
 .col-r { border-right: 0; border-left: 1px solid var(--line); }
 
@@ -825,7 +825,7 @@ kbd {
 .fitem .x { color: var(--fg-4); }
 .fitem .x:hover { color: var(--danger); }
 
-/* —— 中栏：舞台 —— */
+/*，中栏：舞台，*/
 .col-c { position: relative; display: flex; flex-direction: column; background: var(--bg-deep); min-width: 0; }
 
 .stage-toolbar {
@@ -1016,7 +1016,7 @@ kbd {
   font-size: 9.5px; font-weight: 700; font-family: var(--font-mono);
 }
 
-/* —— 右栏：检查器 —— */
+/*，右栏：检查器，*/
 .insp-list { display: flex; flex-direction: column; }
 .det-row {
   display: flex; align-items: center; gap: var(--sp-2);
@@ -1195,7 +1195,7 @@ kbd {
 .an-sec .sp { flex: 1; }
 
 /* 空状态：一句话说清"没有数据"和"去哪儿产生数据"。
-   留一片空白比写清楚更糟 —— 用户分不出"没数据"和"坏了"。 */
+   留一片空白比写清楚更糟，用户分不出"没数据"和"坏了"。 */
 .an-empty {
   display: flex; flex-direction: column; gap: 3px;
   padding: var(--sp-4) 0;
@@ -1285,7 +1285,7 @@ kbd {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 /* 时间范围这类长值独占一行。默认的 ellipsis 会把它**静默截断**成
-   "2026-09-17 12:00:00Z → 12:…"，比折行更难发现数据丢了。 */
+   "2026-09-17 12:00:00Z -> 12:…"，比折行更难发现数据丢了。 */
 .geo-meta .meta-i.wide { grid-column: 1 / -1; }
 .geo-meta .meta-i.wide .v { white-space: nowrap; overflow: visible; text-overflow: clip; }
 
@@ -1418,7 +1418,7 @@ kbd {
 
 /* 选择器带 .set-row.stack 前缀，确保压过 .set-row .ctl 的 display:flex */
 /* 训练配图网格。
-   原来这条规则挂在 `.set-row.stack .ctl.train-art` 下 —— 这一块从「设置」搬到
+   原来这条规则挂在 `.set-row.stack .ctl.train-art` 下，这一块从「设置」搬到
    「分析」之后那个选择器就不再匹配，图会一张一张铺满整行（不报错，只是难看）。
    直接挂在 .train-art 上，两个视图都成立。 */
 .train-art {
@@ -1695,7 +1695,7 @@ kbd {
 
 /*
  * 宽屏下把右栏整体收起（腾出画布空间）。
- * 只在 >1080px 生效——窄屏时右栏已经是抽屉，收起状态交给 .is-open 管。
+ * 只在 >1080px 生效，窄屏时右栏已经是抽屉，收起状态交给 .is-open 管。
  */
 @media (min-width: 1081px) {
   #view-detect.no-inspector { grid-template-columns: var(--left-w) minmax(0, 1fr); }

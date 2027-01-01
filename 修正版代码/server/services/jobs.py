@@ -1,10 +1,4 @@
-"""视频任务管理：内存 + JSON 持久化的任务库，及异步处理协程。
-
-视频推理是长耗时任务，采用「提交即返回 job_id + 轮询」模式：
-  POST /video -> 202 + job_id
-  GET  /jobs/{id} -> 进度 / 结果
-这避免了 HTTP 长连接超时，也便于水平扩展（任务可交给独立 worker）。
-"""
+"""视频任务管理：内存 + JSON 持久化的任务库，及异步处理协程。"""
 from __future__ import annotations
 
 import asyncio

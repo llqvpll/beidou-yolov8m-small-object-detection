@@ -5,24 +5,24 @@
 
 ## 项目简介
 
-在无人机对地观测中，行人、车辆等目标在画面里占比极小、易被漏检。本项目在 **YOLOv8m** 上做了一系列面向小目标的改进，
+在无人机对地观测中，行人、车辆等目标在画面里占比极小、易被漏检。本项目在 YOLOv8m 上做了一系列面向小目标的改进，
 并把它接到北斗终端上：检测出的目标框经北斗短报文回传坐标，结合北斗高精度定位实现"通、导、授、救"一体化的辅助系统。
 
 ### 模型改进点（消融可复现）
 
 | 模块 | 作用 |
 |---|---|
-| **EMA 注意力（EMA-lite）** | 跨通道-空间注意力，强化小目标响应 |
-| **DySample 动态上采样** | 可学习偏移的上采样，替换 CARAFE，更轻 |
-| **DualConv 双路轻量卷积** | 并联 + channel shuffle，提质不暴涨参数量 |
-| **Slim-Neck（GSConv）** | 颈部轻量化，降参数量/算力 |
-| **NWD 损失** | 归一化 Gaussian Wasserstein 距离，缓解小目标 IoU 不敏感 |
-| **P2 检测分支** | 增加大分辨率检测头，专治极小目标 |
+| EMA 注意力（EMA-lite） | 跨通道-空间注意力，强化小目标响应 |
+| DySample 动态上采样 | 可学习偏移的上采样，替换 CARAFE，更轻 |
+| DualConv 双路轻量卷积 | 并联 + channel shuffle，提质不暴涨参数量 |
+| Slim-Neck（GSConv） | 颈部轻量化，降参数量/算力 |
+| NWD 损失 | 归一化 Gaussian Wasserstein 距离，缓解小目标 IoU 不敏感 |
+| P2 检测分支 | 增加大分辨率检测头，专治极小目标 |
 
 四个消融变体见 [`修正版代码/ABLATION.md`](修正版代码/ABLATION.md)：
-`v1` 基线（DualConv，4 尺度）→ `v2`（+Slim-Neck）→ `v3`（剪 P5，3 尺度）→ `v4`（两者，推荐）。
+`v1` 基线（DualConv，4 尺度）-> `v2`（+Slim-Neck）-> `v3`（剪 P5，3 尺度）-> `v4`（两者，推荐）。
 
-实测（ultralytics 8.4.147，CPU 冒烟）：v4 参数量 **17,552,134**、比 v1 少 **29.5%**，结构可跑通、可复现。
+实测（ultralytics 8.4.147，CPU 冒烟）：v4 参数量 17,552,134、比 v1 少 29.5%，结构可跑通、可复现。
 
 ## 目录结构
 
@@ -33,7 +33,7 @@
 │   ├── custom_loss.py          #   NWD + DFL 损失
 │   ├── custom_modules/         #   自定义模块（EMA / DySample / DualConv / GSConv / 安装器）
 │   ├── *.yaml                  #   4 份变体结构 + VisDrone 数据配置
-│   ├── visdrone2yolo.py        #   VisDrone 官方标注 → YOLO 格式转换（必跑一次）
+│   ├── visdrone2yolo.py        #   VisDrone 官方标注 -> YOLO 格式转换（必跑一次）
 │   ├── install_custom_modules.py  # 把自定义模块写入 ultralytics 源码（幂等 + 备份）
 │   ├── test_modules.py / 环境验证.py / 显卡检查.py  # 自检 / 排障
 │   ├── KAGGLE.md / 一键运行.bat   # 云 GPU 手册 / Windows 一键
@@ -67,7 +67,7 @@ python train_v8.py --variant v4 --quick
 
 ## 许可与引用
 
-- 本项目以 **MIT** 许可发布（见 [LICENSE](LICENSE)）。
+- 本项目以 MIT 许可发布（见 [LICENSE](LICENSE)）。
 - `custom_modules/gsconv.py` 整理自 [Slim-Neck by GSConv](https://github.com/AlanLi1997/slim-neck-by-gsconv)，请遵守其许可并在论文中引用。
 - 检测基座为 [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)（AGPL-3.0），本仓库不 bundled 其源码。
 - VisDrone2019-DET 数据集版权归 VisDrone 挑战赛方，须按其许可使用；本仓库不含数据。

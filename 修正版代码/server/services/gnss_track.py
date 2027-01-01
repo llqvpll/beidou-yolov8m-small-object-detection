@@ -1,40 +1,4 @@
-"""带时间戳的北斗日志：解析 → 时间索引轨迹 → 按时刻查询。
-
-适用场景（**离线对齐**）
-------------------------
-模块接在单片机上，MCU 把 NMEA 与时间一起写进存储卡；事后把日志和视频一起导入，
-按时间戳对齐、拖动时间轴查看某一时刻的定位。这与"串口实时读数"是两种模式：
-
-* 实时：只关心**最新一帧**（:class:`~server.services.gnss.GnssService` 负责）。
-* 离线：需要**整段轨迹**，并能按任意时刻查询（本模块负责）。
-
-日志格式容错
-------------
-MCU 写出来的日志极少是"纯 NMEA"，通常是"时间戳 + 逗号 + 原始语句"。
-常见的几种时间戳写法都支持，**自动识别**，不需要改代码：
-
-===========================  ==================================================
-写法                          例子
-===========================  ==================================================
-ISO（空格或 T 分隔）           ``2026-09-17 12:00:00.123,$GNGGA,...``
-ISO + Z                       ``2026-09-17T12:00:00.123Z,$GNGGA,...``
-Unix 秒                        ``1758100000.123,$GNGGA,...``
-Unix 毫秒（13 位）             ``1758100000123,$GNGGA,...``
-当天时刻                       ``12:00:00.123,$GNGGA,...``
-上电毫秒（相对时间）            ``123456,$GNGGA,...``
-无时间戳                       ``$GNGGA,...``
-===========================  ==================================================
-
-分隔符支持 逗号 / 制表符 / 空格 / 竖线；时间戳在**行首**。
-
-时间基准：必须说清的一件事
---------------------------
-``Unix 秒/毫秒``、``ISO`` 是**绝对时间**，可以和视频对齐。
-``上电毫秒``、``当天时刻`` 只有相对或当天信息，**缺少日期或起点**，
-必须由外部给一个基准（:attr:`NmeaTrack.offset_s` 或 :meth:`NmeaTrack.rebase`），
-否则只能做"相对回放"。这不是实现偷懒，而是信息本身就不够——
-本模块会如实把 ``absolute`` 标成 False，界面上必须显示出来。
-"""
+"""带时间戳的北斗日志：解析 -> 时间索引轨迹 -> 按时刻查询。"""
 from __future__ import annotations
 
 import json
@@ -73,17 +37,13 @@ class StampResult:
     nmea: str                  # 原始 NMEA 语句
     kind: str                  # 时间戳写法：iso | unix | unix_ms | hms | ticks | none
     absolute: bool             # epoch_s 是否是绝对时间（可与视频对齐）
-    # 设备计时器的原始读数（ticks）。虽然不知道起点，但**间隔是真实的**，
+    # 设备计时器的原始读数（ticks）。虽然不知道起点，但间隔是真实的，
     # 丢掉它就只能按"每个点 1 秒"瞎铺，回放节奏跟现场完全对不上。
     value: float | None = None
 
 
 def parse_stamped_line(line: str, day_anchor: datetime | None = None) -> StampResult | None:
-    """拆出「时间戳」与「NMEA 语句」。
-
-    :param day_anchor: 只有 ``当天时刻`` 时用来补日期；默认取今天（UTC）。
-    :returns: 解析结果；``None`` = 这一行不是可用的定位记录。
-    """
+    """拆出「时间戳」与「NMEA 语句」。"""
     if not line:
         return None
     s = line.strip()
@@ -121,7 +81,7 @@ def parse_stamped_line(line: str, day_anchor: datetime | None = None) -> StampRe
 
 
 def _parse_stamp(head: str, day_anchor: datetime | None):
-    """→ ``(epoch_s, kind, absolute, value)``；``None`` = 认不出。"""
+    """-> ``(epoch_s, kind, absolute, value)``；``None`` = 认不出。"""
     m = _ISO_RE.match(head)
     if m:
         y, mo, d, hh, mi, ss = (int(m.group(i)) for i in range(1, 7))
@@ -142,15 +102,15 @@ def _parse_stamp(head: str, day_anchor: datetime | None):
             return None
         base = day_anchor or datetime.now(timezone.utc)
         dt = base.replace(hour=hh, minute=mi, second=ss, microsecond=micro)
-        return dt.timestamp(), "hms", False, None   # 只有当天时刻，缺日期 → 非绝对
+        return dt.timestamp(), "hms", False, None   # 只有当天时刻，缺日期 -> 非绝对
 
     if head.isdigit() or _looks_float(head):
         v = float(head)
-        if v >= 1e12:                             # 13 位 → 毫秒
+        if v >= 1e12:                             # 13 位 -> 毫秒
             return v / 1000.0, "unix_ms", True, None
-        if v >= 1e9:                              # 10 位 → 秒（2001 年之后）
+        if v >= 1e9:                              # 10 位 -> 秒（2001 年之后）
             return v, "unix", True, None
-        # 小的整数：MCU 上电以来的毫秒/秒。**起点未知但间隔真实**，
+        # 小的整数：MCU 上电以来的毫秒/秒。起点未知但间隔真实，
         # 把原始读数带出去，交给 NmeaTrack 还原相对节奏。
         return None, "ticks", False, v
     return None
@@ -176,8 +136,7 @@ def _median_gap(points: list[dict]) -> float | None:
     return round(gaps[len(gaps) // 2], 3) if gaps else None
 
 
-# 时间戳写法的中文说明。**必须把"是否绝对时间"说清楚** ——
-# 用户看到"上电毫秒"不会知道那意味着没法跟视频精确对齐。
+# 时间戳写法的中文说明。必须把"是否绝对时间"说清楚，# 用户看到"上电毫秒"不会知道那意味着没法跟视频精确对齐。
 STAMP_KIND_ZH: dict[str, str] = {
     "iso": "ISO 日期时间（绝对时间，可与视频对齐）",
     "unix": "Unix 秒（绝对时间，可与视频对齐）",
@@ -189,17 +148,13 @@ STAMP_KIND_ZH: dict[str, str] = {
 }
 
 # GPX 是记录仪写卡的主流格式（SD 卡里就是 .gpx），但它是 XML，
-# 一行一个历元的 NMEA 解析逻辑完全认不出来 —— 全部会落到 unrecognized。
+# 一行一个历元的 NMEA 解析逻辑完全认不出来，全部会落到 unrecognized。
 # 与其让用户拿 GPX 转换一遍，不如在这里直接认。
 _GPX_SNIFF_BYTES = 8192
 
 
 def looks_like_gpx(path: str) -> bool:
-    """嗅探文件头，判断是不是 GPX（只认 <gpx> / <trkpt>，不认泛泛的 <?xml）。
-
-    刻意不把「以 <?xml 开头」当成判据：KML、TCX 也是 XML，认进来却解析不出
-    轨迹点，只会多一层误导。
-    """
+    """嗅探文件头，判断是不是 GPX（只认 <gpx> / <trkpt>，不认泛泛的 <?xml）。"""
     try:
         with open(path, "rb") as fh:
             head = fh.read(_GPX_SNIFF_BYTES)
@@ -210,12 +165,7 @@ def looks_like_gpx(path: str) -> bool:
 
 
 def gpx_time_to_epoch(text: str | None) -> float | None:
-    """``<time>`` → Unix 秒。支持 ``Z`` / ``±HH:MM`` / 不带时区三种写法。
-
-    GPX 1.1 规定时间是 UTC，但实测设备（含本地写卡的实现）会带本地偏移，
-    所以三种都得认；认不出来就返回 ``None``，交给调用方按"无时间戳"处理，
-    绝不擅自按某个时区猜一个值出来。
-    """
+    """``<time>`` -> Unix 秒。支持 ``Z`` / ``±HH:MM`` / 不带时区三种写法。"""
     if not text:
         return None
     t = text.strip()
@@ -256,16 +206,7 @@ def _bearing_deg(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 @dataclass
 class NmeaTrack:
-    """按时间索引的定位轨迹，支持"任意时刻取一帧"。
-
-    对齐用**一个**旋钮：``origin_s`` = "日志时间轴上对应视频第 0 秒的那个时刻"。
-    之所以不是"偏移量"，是因为有两种真实情形，用偏移量表达会把它们混在一起：
-
-    1. 日志是绝对时间、视频起始时刻已知 → ``origin_s`` 直接取视频起始的 Unix 秒；
-    2. 日志是相对时间、靠一个人工同步点对齐 → ``origin_s`` = 日志起点 + 同步偏差。
-
-    两种情形在数学上都是 ``t_log = origin_s + t_video``，所以一个字段就够。
-    """
+    """按时间索引的定位轨迹，支持"任意时刻取一帧"。"""
 
     points: list[dict] = field(default_factory=list)   # 每项含 t（日志时间）与完整定位帧
     t0: float | None = None
@@ -288,23 +229,14 @@ class NmeaTrack:
     # ------------------------------------------------------------ 装载
     @classmethod
     def load(cls, path: str) -> NmeaTrack:
-        """读入日志，逐历元建点。
-
-        GPX（XML）与 NMEA（逐行文本）走两条不同的分支——前者是记录仪写卡的格式，
-        后者是串口/带时间戳日志的格式，硬用一套逻辑只会两边都认不全。
-        """
+        """读入日志，逐历元建点。"""
         if looks_like_gpx(path):
             return cls._load_gpx(path)
         return cls._load_nmea(path)
 
     @classmethod
     def _load_gpx(cls, path: str) -> NmeaTrack:
-        """解析 GPX 1.1：``<trkpt lat lon>`` + ``<ele>`` + ``<time>``。
-
-        流式解析（``iterparse`` + ``clear``）——200 MB 的轨迹也不会把内存吃满。
-        GPX 里没有卫星数、HDOP、定位质量这些字段，一律留 ``None``：
-        **没有的数据不编造**；速度/航向是从坐标算出来的（真实可推，不算编造）。
-        """
+        """解析 GPX 1.1：``<trkpt lat lon>`` + ``<ele>`` + ``<time>``。"""
         track = cls(source=path)
         track.total_lines = _count_lines(path)
         raw: list[dict] = []
@@ -356,7 +288,7 @@ class NmeaTrack:
                     spd = round(d / dt * 3.6, 2)
                 crs = round(_bearing_deg(p["lat"], p["lon"], nxt["lat"], nxt["lon"]), 1)
             elif i > 0:
-                # 末点没有"下一段"，用前一段反推 —— 同样的真实可推，不是编造
+                # 末点没有"下一段"，用前一段反推，同样的真实可推，不是编造
                 prv = raw[i - 1]
                 dt = (p["t"] - prv["t"]) if (p["t"] is not None and prv["t"] is not None) else None
                 if dt and dt > 0:
@@ -443,8 +375,8 @@ class NmeaTrack:
                     track.absolute = False
 
                 k = sent.kind
-                # 新历元的判据：**GGA 或 RMC 第二次出现**（与 gnss.FileSource 同一套规则）。
-                # 关键是必须在 feed 之前收点 —— 否则 snapshot 里已经混进了新历元的数据，
+                # 新历元的判据：GGA 或 RMC 第二次出现（与 gnss.FileSource 同一套规则）。
+                # 关键是必须在 feed 之前收点，否则 snapshot 里已经混进了新历元的数据，
                 # 每个点都会"提前"带上下一秒的坐标。
                 if k in _EPOCH_KINDS and k in seen_in_epoch:
                     track.points.append({"t": epoch_t, "raw_t": raw_t, **acc.snapshot()})
@@ -470,11 +402,7 @@ class NmeaTrack:
         return track
 
     def _reindex(self) -> None:
-        """把"非绝对时间"的日志铺成一条可拖动的相对时间轴。
-
-        优先用设备计时器的**真实间隔**还原节奏；只有连读数都没有（纯 NMEA 日志）
-        才退化为"每点 1 秒"。前者能让回放速度和现场一致，后者只能保证顺序。
-        """
+        """把"非绝对时间"的日志铺成一条可拖动的相对时间轴。"""
         if self.points and any(p["t"] is None for p in self.points):
             raws = [p.get("raw_t") for p in self.points]
             if all(r is not None for r in raws) and len(raws) > 1:
@@ -509,18 +437,11 @@ class NmeaTrack:
         return round(self.t1 - self.t0, 3)
 
     def align(self, origin_s: float | None) -> None:
-        """设定"视频第 0 秒"对应的日志时刻（Unix 秒，或相对日志的秒数）。
-
-        绝对时间日志 + 已知视频起始时刻：传视频起始的 Unix 秒。
-        """
+        """设定"视频第 0 秒"对应的日志时刻（Unix 秒，或相对日志的秒数）。"""
         self.origin_s = None if origin_s is None else float(origin_s)
 
     def align_by_delta(self, delta_s: float) -> None:
-        """相对对齐：以日志起点为基准，再平移 ``delta_s`` 秒。
-
-        没有绝对时间可用时（MCU 写的是上电毫秒），靠一个人工同步点
-        （比如画面里闪一下）把两边对上，然后用这里微调。
-        """
+        """相对对齐：以日志起点为基准，再平移 ``delta_s`` 秒。"""
         if self.t0 is None:
             return
         self.origin_s = self.t0 + float(delta_s)
@@ -530,12 +451,7 @@ class NmeaTrack:
         return self.origin_s is not None
 
     def at(self, t: float, *, interpolate: bool = True) -> dict | None:
-        """取 ``t``（**日志时间轴**上的秒）对应的定位帧。
-
-        默认在相邻两点之间做线性插值 —— 拖动时间轴时要的是连续变化，
-        不是一格一格地跳。插值只对连续量（经纬度、海拔、速度、航向）做，
-        离散量（定位质量、卫星数）取更近的那一端。
-        """
+        """取 ``t``（日志时间轴上的秒）对应的定位帧。"""
         if not self.points:
             return None
         pts = self.points
@@ -567,11 +483,7 @@ class NmeaTrack:
         return out
 
     def at_video_time(self, t_video: float, *, interpolate: bool = True) -> dict | None:
-        """按**视频时间轴**取帧。
-
-        尚未对齐时退化为"视频 0 秒 = 日志起点"，并把结果标上 ``aligned=False`` ——
-        让界面能提示"当前是按起点对齐的，可能需要校正"，而不是假装已经对齐。
-        """
+        """按视频时间轴取帧。"""
         origin = self.origin_s if self.origin_s is not None else self.t0
         if origin is None:
             return None
@@ -624,15 +536,7 @@ class NmeaTrack:
 
     # ------------------------------------------------------------ 诊断
     def clock_offset_s(self) -> float | None:
-        """「MCU 写的时间戳」与「语句里的 UTC」之差的中位数（秒）。
-
-        这是**对齐成败的关键量**，而且不查就一定会踩：
-        单片机上的 RTC 常按本地时区走，而 NMEA 语句里的 UTC 是卫星给的。
-        两者差整整 8 小时时，直接拿日志时间戳去对视频（文件名多半也是本地时间）
-        反而能对上；可一旦拿语句 UTC 去对，就会整体偏 8 小时。
-
-        取中位数而不是首值：首条语句可能还没定位、UTC 字段是空的。
-        """
+        """「MCU 写的时间戳」与「语句里的 UTC」之差的中位数（秒）。"""
         if not self.absolute:
             return None
         diffs: list[float] = []
@@ -651,11 +555,7 @@ class NmeaTrack:
         return round(diffs[len(diffs) // 2], 3)
 
     def diagnose(self) -> dict:
-        """导入回执：告诉用户"这份日志我看懂了什么、哪些没看懂"。
-
-        存在的理由：MCU 写卡的格式事先无法穷举，与其让用户反复猜"为什么没反应"，
-        不如把识别结果、认不出的行、以及该怎么办一次性摆在界面上。
-        """
+        """导入回执：告诉用户"这份日志我看懂了什么、哪些没看懂"。"""
         kind_zh = STAMP_KIND_ZH.get(self.stamp_kind, self.stamp_kind)
         hints: list[str] = []
 
@@ -672,7 +572,7 @@ class NmeaTrack:
         if self.comment_lines:
             hints.append(f"另有 {self.comment_lines} 行注释或空行，已跳过，属正常。")
         if self.stamp_kind == "none":
-            hints.append("日志里没有时间戳。可以正常按顺序回放，但**无法与视频精确对齐**——"
+            hints.append("日志里没有时间戳。可以正常按顺序回放，但无法与视频精确对齐，"
                          "建议在 MCU 侧每条语句前写入时间戳。")
         elif self.stamp_kind == "gpx" and not self.absolute:
             hints.append("这份 GPX 的轨迹点没有 <time> 时间戳，已按点的先后顺序铺开回放，"
@@ -689,7 +589,7 @@ class NmeaTrack:
                 hints.append(
                     f"MCU 写的时间戳比语句里的 UTC 快 {hours:.0f} 小时"
                     f"（整点偏移，多半是 MCU 按本地时区在走）。"
-                    "对齐时要明确以**哪一边**为基准：视频时间通常也是本地时间，"
+                    "对齐时要明确以哪一边为基准：视频时间通常也是本地时间，"
                     "那就用日志时间戳；要用 UTC 对齐则需整体减去这个偏移。"
                 )
             else:
@@ -719,11 +619,7 @@ class NmeaTrack:
         }
 
     def polyline(self, max_points: int = 400) -> list[dict]:
-        """抽稀后的轨迹点，供界面画折线。
-
-        抽稀是**等间隔取样**而不是简单切片：切片会让轨迹在开头挤成一团、
-        结尾稀疏，看起来像"速度变了"。
-        """
+        """抽稀后的轨迹点，供界面画折线。"""
         pts = [p for p in self.points if p.get("lat") is not None and p.get("lon") is not None]
         if not pts:
             return []
@@ -742,23 +638,7 @@ class NmeaTrack:
         return out
 
     def scrub_points(self, max_points: int = 12000) -> tuple[list[dict], int, list[list[dict]]]:
-        """供**前端本地插值**用的精简序列 → ``(points, stride, sats)``。
-
-        为什么不逐帧问后端：拖动时间轴时一秒能触发 60 次查询，实测会把浏览器的
-        连接池拖死（请求发不出去、页面看起来"卡住"）。把序列一次发给前端、
-        在本地插值，拖动就是纯计算，既即时又不产生任何请求。
-
-        卫星明细（GSV）**不是丢掉，而是去重后单独放一张表**，每个点只存一个下标：
-
-        * 相邻历元的 GSV 列表几乎完全一致，逐点各存一份会让载荷膨胀几十倍
-          （1 Hz 一小时 = 3600 份 × 十几颗 × 6 个字段）；
-        * 去重之后同一份只留一条，实测一天 1 Hz 的日志也只有几百条；
-        * 星空图因此也能完全在本地画 —— 否则要么拖动时发请求（就是上面那个坑），
-          要么星空图停在几秒前的快照上（"刷新一半比不刷更糟"）。
-
-        ``max_points`` 默认 12000：这个量级下 JSON 在本地解析是毫秒级，
-        而抽稀后的间距对"直线插值"仍然足够细（20 分钟日志间距约 0.1 s）。
-        """
+        """供前端本地插值用的精简序列 -> ``(points, stride, sats)``。"""
         keys = ("t", "lat", "lon", "alt", "fix_quality", "fix_quality_zh",
                 "satellites_used", "satellites_visible", "hdop", "vdop", "pdop",
                 "speed_kmh", "course", "utc", "usable", "mode_zh")
@@ -770,7 +650,7 @@ class NmeaTrack:
         seen: dict[str, int] = {}
 
         def _intern(arr) -> int | None:
-            """卫星列表 → 表内下标；空列表记 None（"这个历元没收到 GSV"是有效信息）。"""
+            """卫星列表 -> 表内下标；空列表记 None（"这个历元没收到 GSV"是有效信息）。"""
             if not arr:
                 return None
             key = json.dumps(arr, sort_keys=True, separators=(",", ":"))
@@ -795,7 +675,7 @@ class NmeaTrack:
 
 
 def utc_from_epoch(epoch_s: float | None) -> str | None:
-    """Unix 秒 → ISO(UTC)，供界面显示。"""
+    """Unix 秒 -> ISO(UTC)，供界面显示。"""
     if epoch_s is None:
         return None
     try:
@@ -805,7 +685,7 @@ def utc_from_epoch(epoch_s: float | None) -> str | None:
 
 
 def epoch_from_utc(text: str) -> float | None:
-    """ISO(UTC) → Unix 秒。用于把"视频起始时刻"这类用户输入转成时间轴基准。"""
+    """ISO(UTC) -> Unix 秒。用于把"视频起始时刻"这类用户输入转成时间轴基准。"""
     if not text:
         return None
     s = text.strip().replace("Z", "")
@@ -824,10 +704,7 @@ def shift_day(anchor: datetime, seconds: float) -> datetime:
 
 
 def _count_lines(path: str) -> int:
-    """数行数。给 GPX 用——XML 里没有"历元行"的概念，只能按物理行报给用户。
-
-    分块读，不整文件塞进内存（上传上限是 200 MB）。
-    """
+    """数行数。给 GPX 用，XML 里没有"历元行"的概念，只能按物理行报给用户。"""
     n = 0
     try:
         with open(path, "rb") as fh:

@@ -1,25 +1,4 @@
-r"""
-环境验证 —— 复制到新电脑后，第一件事就跑这个
-
-它把「能不能开始训练」需要的所有前置条件串起来检查一遍，最后给一个明确结论：
-
-    [1] Python 解释器版本
-    [2] 依赖包（装没装 / 能不能 import —— 专抓"包被删一半"的情况）
-    [3] 显卡与 CUDA（含 RTX 50 系的 sm_120 检查 + 真实 GPU 运算测试）
-    [4] 自定义模块补丁（EMA / DySample / DualConv / GSConv / VoVGSCSP 有没有写进 ultralytics 源码）
-    [5] 预训练权重 yolov8m.pt（存在性 + 参数量鉴定）
-    [6] 数据集配置（VisDrone.yaml 的 path 对不对、images/labels 是否配对、标签格式抽检）
-    [7] 代码文件完整性（4 份 yaml + 各个脚本）
-
-可选加餐：
-    --full     额外跑 test_modules.py（构建 4 个变体 + 前向，约 1~3 分钟）
-    --bench    在目标 imgsz 上实测训练速度，估算跑完要多久（需要显卡或耐心）
-
-用法：
-    python 环境验证.py                      # 日常：全套基础检查
-    python 环境验证.py --full                # 再加上模型构建前向
-    python 环境验证.py --bench --imgsz 1024  # 顺便测速，估算训练时长
-"""
+"""环境验证，复制到新电脑后，第一件事就跑这个"""
 from __future__ import annotations
 
 import argparse
@@ -87,12 +66,12 @@ def check_python():
 
 # ------------------------------------------------------------- 2. 依赖包
 # (pip 名, import 名, 级别)
-#   core     —— 缺了肯定跑不起来
-#   declared —— ultralytics 在 METADATA 里声明的依赖，但代码里是惰性导入
+#   core，缺了肯定跑不起来
+#   declared，ultralytics 在 METADATA 里声明的依赖，但代码里是惰性导入
 #               （不做就 FAIL，只在少数功能路径上才需要）
-#   optional —— 非本项目所需
+#   optional，非本项目所需
 # 注：这份清单按 ultralytics 8.4.147 的 Requires-Dist 逐条核对过。
-#     8.4.x 起已经**不再**依赖 scipy / pandas / seaborn，别按老版本经验判断。
+#     8.4.x 起已经不再依赖 scipy / pandas / seaborn，别按老版本经验判断。
 PACKAGES = [
     ("torch", "torch", "core"),
     ("torchvision", "torchvision", "core"),
@@ -442,7 +421,7 @@ def check_dataset():
 
     if not os.path.isdir(root):
         # 注意：这里判 WARN 而不是 FAIL。
-        # "数据集还没拷过来" 和 "环境配置错了" 是两回事——环境本身没问题，
+        # "数据集还没拷过来" 和 "环境配置错了" 是两回事，环境本身没问题，
         # 只是还不能开始正式训练。真正属于配置错误的（路径指向了一个存在但结构不对的目录）
         # 会在下面判 FAIL。
         print()
@@ -692,7 +671,7 @@ def main():
 
     t_start = time.time()
     print("=" * W)
-    print(" YOLOv8m 改进模型 —— 环境验证")
+    print(" YOLOv8m 改进模型，环境验证")
     print(f" 目录   : {_HERE}")
     print(f" 时间   : {time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f" 解释器 : {sys.executable}")

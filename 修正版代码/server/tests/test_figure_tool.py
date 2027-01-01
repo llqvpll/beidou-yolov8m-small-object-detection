@@ -1,12 +1,4 @@
-"""`生成论文配图.py` 的 run 选择逻辑。
-
-为什么值得单独测：这个脚本会**覆盖** <项目>/figures/ 里的配图。
-如果挑错了 run，页面上的真图会被玩具模型的图替换掉，而且不报任何错 ——
-本项目历史上已经吃过一次同款亏（"冒烟模型静默顶替真实权重"）。
-
-实测踩到的具体坑：按 `results.csv` 的 mtime 挑"最新"，会选中
-`smoke_visinit`（3 epoch，mAP50 0.073），因为它的 csv 比 `visdrone_v4` 新。
-"""
+"""`生成论文配图.py` 的 run 选择逻辑。"""
 from __future__ import annotations
 
 import csv
@@ -78,7 +70,7 @@ def test_looks_like_smoke(tool, name, smoke):
 # ------------------------------------------------------------ 选择逻辑
 
 def test_pick_run_skips_smoke_dirs_and_takes_newest_real(tmp_path, tool):
-    """冒烟目录的 csv 更新，也不能被选中 —— 这正是实测踩到的坑。"""
+    """冒烟目录的 csv 更新，也不能被选中，这正是实测踩到的坑。"""
     import os
     import time
 

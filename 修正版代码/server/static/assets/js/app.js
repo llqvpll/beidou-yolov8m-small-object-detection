@@ -1,5 +1,5 @@
 /* ============================================================================
- * app.js — 应用层
+ * app.js：应用层
  *   视图路由 / 上传与队列 / 推理调度 / 舞台交互 / 结果面板
  *   任务 / 分析 / 北斗 / 设置 四个视图 / 命令面板 / 快捷键 / 主题
  * ========================================================================== */
@@ -138,7 +138,7 @@
       if (valEl) valEl.textContent = fmt ? fmt(el.value) : el.value;
     };
     // 用状态回填滑块：否则本地存储里的参数（如 conf=0.35）与 HTML 默认值（0.25）
-    // 不一致时，滑块显示 0.25 而过滤实际按 0.35 走 —— 静默不符，极难排查。
+    // 不一致时，滑块显示 0.25 而过滤实际按 0.35 走，静默不符，极难排查。
     const cur = Store.getPath(key);
     if (cur != null && isFinite(+cur)) el.value = String(cur);
     el.addEventListener('input', () => {
@@ -179,8 +179,7 @@
    * 把 S.params 里的推理参数**反向**刷回所有控件（滑块 / 分段 / 开关 / 数字框）。
    *
    * 起因：`params` 会持久化到 localStorage。用户把「置信度阈值」拖到 0.99 之后，
-   * 页面每次打开都是"满屏 0"，而当时的「重置」按钮只清队列和选中，**不碰参数**——
-   * 用户点了重置发现没变化，只会更确信"功能坏了"。
+   * 页面每次打开都是"满屏 0"，而当时的「重置」按钮只清队列和选中，**不碰参数**，* 用户点了重置发现没变化，只会更确信"功能坏了"。
    * 所以既要有恢复默认的入口，也要有这条单向同步，保证状态与控件永远一致。
    */
   function syncParamUI() {
@@ -537,7 +536,7 @@
 
   /**
    * 导出本机累计的分析数据。设置页与分析视图各有一个入口，
-   * 逻辑只写一份 —— 两处各写一遍迟早会漏字段（导出的是"分析结果"，
+   * 逻辑只写一份，两处各写一遍迟早会漏字段（导出的是"分析结果"，
    * 少一个字段就等于导出了一份错的）。
    */
   function exportSession() {
@@ -585,8 +584,8 @@
 
   /* ======================================================== 人群密度面板 */
   // 分级配色：正常绿 / 关注橙 / 警戒橙 / 危险红
-  // ⚠ 值必须是 app.css 里真实存在的 chip 修饰类：.ok / .warn / .bad / .accent / .geo。
-  //   写 'danger' 不会报错，只会静默退化成无色 chip —— 危险等级看不出来。
+  //  值必须是 app.css 里真实存在的 chip 修饰类：.ok / .warn / .bad / .accent / .geo。
+  //   写 'danger' 不会报错，只会静默退化成无色 chip，危险等级看不出来。
   const CROWD_COLOR = { normal: 'ok', watch: 'warn', warn: 'warn', danger: 'bad' };
 
   function renderCrowd(f) {
@@ -648,10 +647,10 @@
     if (!el) return;
     const a = S.params.areaM2;
     if (a == null) {
-      el.innerHTML = '人群密度：<b>未标定</b> —— 视频结果只给逐帧人数，没有密度曲线与分级。'
+      el.innerHTML = '人群密度：<b>未标定</b>，视频结果只给逐帧人数，没有密度曲线与分级。'
         + '在右侧「人群密度」面板填入画面实际覆盖面积即可。';
     } else {
-      el.innerHTML = '人群密度：已标定 <b>' + a + ' m²</b> —— 视频结果会给出逐帧密度曲线与聚集预警。';
+      el.innerHTML = '人群密度：已标定 <b>' + a + ' m²</b>，视频结果会给出逐帧密度曲线与聚集预警。';
     }
   }
 
@@ -670,7 +669,7 @@
    * 右侧被清空时，说清楚「为什么一个都没有」。
    *
    * 起因：置信度阈值滑块拉到 0.99（且会持久化到 localStorage），于是所有目标被过滤，
-   * 界面上只剩一排 0 —— 看起来像功能坏了，实际是自己把阈值拉满了。
+   * 界面上只剩一排 0，看起来像功能坏了，实际是自己把阈值拉满了。
    * 这种时候给出原因，比再画十根空条有用得多。
    */
   function emptyReason() {
@@ -698,7 +697,7 @@
     const dets = filteredDets();                    // 已应用：阈值 + 类别隐藏 + 搜索 + 排序
     const confSet = all.filter(d => d.conf >= S.params.conf);  // 仅按阈值过滤（用于类别分布）
 
-    // KPI —— 以"当前可见"为准，与列表口径一致
+    // KPI，以"当前可见"为准，与列表口径一致
     const vis = dets.length;
     $('#kpi-total').textContent = vis;
     $('#kpi-total-d').textContent = all.length > vis
@@ -796,7 +795,7 @@
       '<dl class="kv kv2">' +
       '<dt style="grid-column:1">边界框</dt>' +
       '<dd style="grid-column:2 / -1">' + d.x1.toFixed(0) + ', ' + d.y1.toFixed(0) +
-      '  →  ' + d.x2.toFixed(0) + ', ' + d.y2.toFixed(0) + '</dd>' +
+      '  ->  ' + d.x2.toFixed(0) + ', ' + d.y2.toFixed(0) + '</dd>' +
       '<dt>尺寸</dt><dd>' + w.toFixed(0) + ' × ' + h.toFixed(0) + ' px</dd>' +
       '<dt>目标尺度</dt><dd>' + ['小目标', '中目标', '大目标'][U.sizeBucket(w, h)] + '</dd>' +
       '<dt>面积</dt><dd>' + U.fmtNum(w * h) + ' px²</dd>' +
@@ -821,7 +820,7 @@
   function applyBeidou(b) {
     // 用默认帧兜底而不是整体替换：早期后端只返回 lat/lon/alt/satellites/real 五个字段，
     // 整体替换会让 usable / source / gsd_m_per_px 变成 undefined，于是界面上出现
-    // "undefined"，或者被 Number() 当成 0 —— 那就是一个假坐标。
+    // "undefined"，或者被 Number() 当成 0，那就是一个假坐标。
     S.beidou = Object.assign(JSON.parse(JSON.stringify(BDS.DEFAULTS.beidou)), b || {});
     Geo.renderTiles();
     // 星空图也要跟着换：只刷瓦片会让「chip 显示未接入定位源」和
@@ -1038,7 +1037,7 @@
             cd += '<dt>峰值密度</dt><dd>' + cr.peak_density + ' 人/m²</dd>' +
               '<dt>平均密度</dt><dd>' + (cr.avg_density != null ? cr.avg_density : '—') + ' 人/m²</dd>';
           } else {
-            cd += '<dt>密度</dt><dd>未标定 —— 只有人数，没有密度与分级</dd>';
+            cd += '<dt>密度</dt><dd>未标定，只有人数，没有密度与分级</dd>';
           }
           cd += '<dt>预警帧数</dt><dd>' + cr.alert_frames + ' / ' + cr.frames + ' 帧（' + pct + '%）</dd>' +
             '<dt>分级阈值</dt><dd>' + (th.watch != null ? th.watch : '—') + ' / ' +
@@ -1098,7 +1097,7 @@
      * 让结果视频的进度条带动定位读数。
      *
      * 用户的实际用法就是"视频和存储卡内容一起拖进来，拖动看某一时刻在哪"，
-     * 所以拖动视频时这里必须跟着变 —— 而不是让人对着两个时间轴手动换算。
+     * 所以拖动视频时这里必须跟着变，而不是让人对着两个时间轴手动换算。
      *
      * 取帧走 :meth:`Track.frameAt` 的**本地插值**，因此可以放开到每帧一次：
      * 原先按 5 Hz 节流是因为每次都发 HTTP，而拖动进度条时请求排队会把
@@ -1227,13 +1226,13 @@
   /**
    * 这个视图的定位是**汇总**：系统各处算出来的东西都收在这里。
    *
-   * 四段来源不同、口径也不同，所以必须分段并各自标注来源 —— 混在一起会让人
+   * 四段来源不同、口径也不同，所以必须分段并各自标注来源，混在一起会让人
    * 拿"本次会话的 12 个目标"去跟"训练的 mAP50"对比，那是对不上的：
    *
-   * 1. 本次会话检测  —— 本机浏览器累计（`S.session`），只在内存/localStorage 里；
-   * 2. 模型与训练    —— 后端只读解析训练产物（`/api/v1/metrics`，原「设置」页搬来）；
-   * 3. 视频任务汇总  —— 后端任务列表（`/api/v1/jobs`，逐帧检测 + 人群密度）；
-   * 4. 定位与轨迹    —— 北斗模块实时帧（`/api/v1/beidou`）+ 导入的存储卡日志。
+   * 1. 本次会话检测，本机浏览器累计（`S.session`），只在内存/localStorage 里；
+   * 2. 模型与训练，后端只读解析训练产物（`/api/v1/metrics`，原「设置」页搬来）；
+   * 3. 视频任务汇总，后端任务列表（`/api/v1/jobs`，逐帧检测 + 人群密度）；
+   * 4. 定位与轨迹，北斗模块实时帧（`/api/v1/beidou`）+ 导入的存储卡日志。
    *
    * 任何一段拿不到数据都要显示**明确的空状态**（并说明去哪儿产生数据），
    * 而不是留一片空白让人以为坏了。
@@ -1315,7 +1314,7 @@
      * 把 `S.jobs` 里已完成任务的逐帧统计**加起来**。
      *
      * 口径注意：`stats.frames` 是任务各自的帧数，累加得到的是"处理过的帧次数"
-     * 而不是"多少段视频" —— 界面上按"累计处理帧"写，不写"总时长"，
+     * 而不是"多少段视频"，界面上按"累计处理帧"写，不写"总时长"，
      * 因为帧率可能不同（不同视频 fps 不一样），换算成时长是假的。
      */
     summarizeJobs() {
@@ -1344,7 +1343,7 @@
         if (c.peak_count != null && (acc.peakCount == null || c.peak_count > acc.peakCount)) {
           acc.peakCount = c.peak_count; acc.peakCountTask = j;
         }
-        // 密度只有标定过的任务才有 —— 未标定任务不参与峰值比较，
+        // 密度只有标定过的任务才有，未标定任务不参与峰值比较，
         // 否则"未标定"会被当成 0 混进最大值里，算出一个偏低的峰值。
         if (c.peak_density != null && (acc.peakDensity == null || c.peak_density > acc.peakDensity)) {
           acc.peakDensity = c.peak_density; acc.peakTask = j;
@@ -1524,7 +1523,7 @@
 
   /* ======================================================== 训练成果（真实训练产物） */
   /**
-   * 数据全部来自后端 /api/v1/metrics —— 后端只读解析已加载权重所属 run 的
+   * 数据全部来自后端 /api/v1/metrics，后端只读解析已加载权重所属 run 的
    * results.csv / args.yaml / 消融对比表，前端不做任何硬编码指标。
    */
   const Train = {
@@ -1576,8 +1575,7 @@
         $('#train-art-row').hidden = true;
         const bn0 = $('#train-best-note');
         if (bn0) { bn0.hidden = true; bn0.innerHTML = ''; }
-        // 段头那句"来源：…"是**静态说明**，不能被动态状态覆盖 ——
-        // 一覆盖，用户就看不出这一块的数据本该从哪儿来了，
+        // 段头那句"来源：…"是**静态说明**，不能被动态状态覆盖，// 一覆盖，用户就看不出这一块的数据本该从哪儿来了，
         // 而且"没有数据"和"数据来源变了"会长得一模一样。
         // 动态状态统一放段头右侧的 tag。
         const rt0 = $('#train-run');
@@ -1597,7 +1595,7 @@
       // ---- 两个「最优」不是同一轮，必须讲清楚 ----
       // KPI 取「mAP50 峰值」那一轮；best.pt 是按 fitness（0.1*mAP50 + 0.9*mAP50-95）
       // 选的另一轮。不说明的话，KPI 的 44.6% 会和 PR 曲线上的 44.2% 看起来自相矛盾
-      // —— 用户会以为图是从别处拼凑来的（真实发生过）。
+      //，用户会以为图是从别处拼凑来的（真实发生过）。
       const bf = d.best_fitness;
       const bn = $('#train-best-note');
       if (bn) {
@@ -1610,7 +1608,7 @@
             '，mAP50 ' + pct(bf.mAP50) + '（fitness ' + (bf.fitness == null ? '—' : bf.fitness.toFixed(5)) + '）。' +
             'fitness = 0.1·mAP50 + 0.9·mAP50-95，所以它会挑 mAP50-95 更高、而 mAP50 略低的那一轮。</li>' +
             '<li>下方 PR / F1 / 混淆矩阵是用 <code>best.pt</code> 复评生成的，因此图上写的是 ' +
-            pct(bf.mAP50) + ' 而不是 ' + pct(b.mAP50) + ' —— 两者不是同一次测量，不是数据错误。</li>' +
+            pct(bf.mAP50) + ' 而不是 ' + pct(b.mAP50) + '，两者不是同一次测量，不是数据错误。</li>' +
             '</ul>';
         } else if (bf) {
           bn.hidden = false;
@@ -1657,7 +1655,7 @@
           '</tbody></table>' +
           (cmp.notes && cmp.notes.length
             ? '<div class="train-note" style="margin-top:10px"><ul>' +
-              cmp.notes.map(n => '<li' + (/⚠|不严谨/.test(n) ? ' class="warn"' : '') + '>' +
+              cmp.notes.map(n => '<li' + (/不严谨/.test(n) ? ' class="warn"' : '') + '>' +
                 U.esc(n) + '</li>').join('') + '</ul></div>'
             : '');
         $('#train-cmp-sub').textContent = '来源 ' + cmp.name + ' · ' + cmp.items.length + ' 个变体（数值为 %）';
@@ -1668,7 +1666,7 @@
 
       // ---- 训练配图（后端直出，不走 base64）----
       // 优先用项目内重绘图目录（MATLAB 重绘曲线 + 当前权重重跑验证的 PR/混淆矩阵），
-      // 为空才回落到 run 目录里的训练原图 —— 后者与 KPI 不同源，会出 44.6%/44.2% 的错觉。
+      // 为空才回落到 run 目录里的训练原图，后者与 KPI 不同源，会出 44.6%/44.2% 的错觉。
       const art = d.artifacts || [];
       const fromFigs = d.artifacts_source === 'figures';
       $('#train-art-row').hidden = !art.length;
@@ -1713,7 +1711,7 @@
   }
 
   /* ======================================================== 北斗视图 */
-  /** 可空数值格式化：null / undefined / 非数 → "—"。绝不退化成 0。 */
+  /** 可空数值格式化：null / undefined / 非数 -> "—"。绝不退化成 0。 */
   function nz(v, digits, suffix) {
     if (v == null || v === '') return '—';
     const n = Number(v);
@@ -1722,7 +1720,7 @@
   }
 
   /**
-   * 定位状态 → chip 文案与修饰类。
+   * 定位状态 -> chip 文案与修饰类。
    * 修饰类只能用真实存在的 CSS 类（ok / warn / bad / accent / geo / live）：
    * 写错不报错，但 getComputedStyle 拿到的是灰色，用户根本看不出严重程度。
    */
@@ -1745,8 +1743,7 @@
       $('#geo-alt').innerHTML = (ok && b.alt != null)
         ? Number(b.alt).toFixed(1) + '<small>m</small>' : '—<small>m</small>';
 
-      // 「已用 / 可见」是两个不同口径，各自都可能缺 —— 缺哪个就在哪个位置写 —
-      const used = b.satellites_used, vis = b.satellites_visible;
+      // 「已用 / 可见」是两个不同口径，各自都可能缺，缺哪个就在哪个位置写：const used = b.satellites_used, vis = b.satellites_visible;
       $('#geo-sats').textContent = (used == null && vis == null)
         ? '—' : (used == null ? '—' : used) + ' / ' + (vis == null ? '—' : vis);
       const cons = [];
@@ -1804,8 +1801,7 @@
      *   - 时间基准：UTC 不是拿来显示的，是拿来**核对**的
      *   - 星座构成：说明北斗在这一帧里出了多少力（多星座兼容是北斗的特性）
      *
-     * 判不出来一律 "—" + 原因。**绝不用 0 或默认档位填坑** ——
-     * 一个显示"单点定位"的默认值，会让用户以为精度已经评估过了。
+     * 判不出来一律 "—" + 原因。**绝不用 0 或默认档位填坑**，* 一个显示"单点定位"的默认值，会让用户以为精度已经评估过了。
      */
     renderBds(b) {
       const host = $('#geo-bds-grid');
@@ -1822,7 +1818,7 @@
 
       /* ---------- 1. 精度档位 ---------- */
       if (t) {
-        // level_m 是**北斗该服务的系统能力量级**，不是本机实测值 —— 必须写明白
+        // level_m 是**北斗该服务的系统能力量级**，不是本机实测值，必须写明白
         const lv = (t.level_m != null)
           ? '该档位系统能力：水平约 ' + t.level_m + ' m 量级'
           : '该档位无公开量级指标';
@@ -1894,7 +1890,7 @@
         Object.keys(byc).forEach(k => {
           const n = byc[k];
           const pct = Math.round(100 * n / cp.visible_total);
-          // 北斗用主题紫单独标出 —— 这是"北斗主题"最直接的视觉落点
+          // 北斗用主题紫单独标出，这是"北斗主题"最直接的视觉落点
           const isBds = (k === '北斗');
           rows.push(
             '<div class="bds-cons-row' + (isBds ? ' bds' : '') + '">' +
@@ -1943,7 +1939,7 @@
      * 有 12 颗卫星的星空图，哪怕标签写着"示意"，图本身也比标签更有说服力。
      * 真实源（serial / file）没收到 GSV 就画空图。
      *
-     * 导入了日志时**优先跟时间轴走** —— 拖动时看到的是"当时"的星空，
+     * 导入了日志时**优先跟时间轴走**，拖动时看到的是"当时"的星空，
      * 而不是此刻的实时读数，这两者混起来会让人误判信号质量。
      */
     renderSky() {
@@ -1978,7 +1974,7 @@
      * 轨迹折线 + 当前位置标记的 ENU 坐标。基准点取**轨迹起点**，
      * 于是整条路线与"当前时刻在哪"落在同一套坐标里。
      *
-     * 「北斗」视图与「分析」视图共用这一段 —— 两处各算一遍迟早会算出不同的
+     * 「北斗」视图与「分析」视图共用这一段，两处各算一遍迟早会算出不同的
      * 比例尺（`geo_map` / `enuFromPixel` 上已经踩过一次：后端 ≈2.94 m/px、
      * 前端写死 0.021 m/px，差 140 倍，两个表并列摆着自相矛盾）。
      */
@@ -2004,7 +2000,7 @@
      *
      * * 无日志：基准 = 当前定位帧（≈图像中心），目标点按像素偏移换算；
      * * 有日志：基准 = **轨迹起点**，于是整条路线、当前时刻的位置、
-     *   以及此刻的目标点能落在同一张图上 —— 目标点 = 像素偏移 + 当前时刻相对起点的偏移。
+     *   以及此刻的目标点能落在同一张图上，目标点 = 像素偏移 + 当前时刻相对起点的偏移。
      */
     renderScatter() {
       const f = activeFrame();
@@ -2086,10 +2082,9 @@
 
   /* ======================================================== 存储卡日志回放 */
   /**
-   * 离线路线：导入 MCU 写的日志 → 拖时间轴看任意时刻的定位。
+   * 离线路线：导入 MCU 写的日志 -> 拖时间轴看任意时刻的定位。
    *
-   * 与「实时定位」是两件事，所以各占一块、各自标注来源，不混成一套读数 ——
-   * 混起来用户就分不清"现在在哪"和"当时在哪"。
+   * 与「实时定位」是两件事，所以各占一块、各自标注来源，不混成一套读数，* 混起来用户就分不清"现在在哪"和"当时在哪"。
    */
   const Track = {
     timer: null,
@@ -2139,7 +2134,7 @@
         toast('bad', '导入失败', r.error || '未知错误');
         return;
       }
-      // 导入响应只带回执，序列要从 /track 再取一次 —— 那一份才是带 scrub 的完整状态。
+      // 导入响应只带回执，序列要从 /track 再取一次，那一份才是带 scrub 的完整状态。
       const st = await Api.trackState();
       if (st.ok) {
         this._applyState(st.data || {});
@@ -2158,11 +2153,11 @@
 
     /* ------------------------------------------------------ 取帧（纯本地） */
     /**
-     * 视频时刻 → 定位帧。**纯计算，不发任何请求。**
+     * 视频时刻 -> 定位帧。**纯计算，不发任何请求。**
      *
      * 整条序列在导入时一次性下发（``S.track.scrub``），这里只做二分 + 线性插值。
      * 逐帧问后端是行不通的：拖动时间轴一秒能触发 60 次请求，实测会把浏览器的
-     * 连接池拖死 —— 请求排队、全部等到 120 s 客户端超时，页面看起来就是"卡住"。
+     * 连接池拖死，请求排队、全部等到 120 s 客户端超时，页面看起来就是"卡住"。
      *
      * 对齐锚点与后端 ``at_video_time`` 同一套规则：未对齐时退化为
      * 「视频 0 秒 = 日志起点」，并把 ``aligned=false`` 带出去供界面提示。
@@ -2248,7 +2243,7 @@
       const btn = $('#btn-tl-play');
       if (btn) btn.innerHTML = '<svg><use href="#i-stop"/></svg>暂停';
 
-      // 序列在本地之后，一帧就是一次纯计算，中间没有 await —— 也就不存在
+      // 序列在本地之后，一帧就是一次纯计算，中间没有 await，也就不存在
       // "暂停恰好落在一帧的 await 期间、那一帧醒来又把循环续上"的窗口了。
       // 代际号保留：它是 stop() 与 rAF 之间唯一的同步点，成本为零。
       const gen = ++this._gen;
@@ -2279,7 +2274,7 @@
       S.track.summary = d.summary || S.track.summary;
       const used = { utc: '视频起始时刻', origin_s: '日志时刻', delta_s: '整体平移', reset: '已取消对齐' }[d.used] || d.used;
       toast('ok', '对齐已更新', '依据：' + used);
-      // 序列本身没变，变的只是锚点 —— 本地重算即可，不必再拉一次数据
+      // 序列本身没变，变的只是锚点，本地重算即可，不必再拉一次数据
       this.seek(S.track.t, true);
       this.render();
       if (S.view === 'geo') { Geo.renderSky(); Geo.renderScatter(); }
@@ -2407,17 +2402,16 @@
     },
 
     /**
-     * 时间范围的紧凑写法。同一天就不重复日期 ——
-     * ``2026-09-17T12:00:00Z → 2026-09-17T12:00:19Z`` 里那 11 个字符的日期
+     * 时间范围的紧凑写法。同一天就不重复日期，* ``2026-09-17T12:00:00Z -> 2026-09-17T12:00:19Z`` 里那 11 个字符的日期
      * 出现了两遍，读的人还要自己去比对是不是同一天。
      */
     timeRange(a, b) {
       if (!a || !b) return '（相对时间，无绝对范围）';
       const short = s => String(s).replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$1-$2-$3 ');
       if (a.slice(0, 10) === b.slice(0, 10)) {
-        return short(a) + ' → ' + String(b).slice(11);
+        return short(a) + ' -> ' + String(b).slice(11);
       }
-      return short(a) + ' → ' + short(b);
+      return short(a) + ' -> ' + short(b);
     },
 
     /** 当前时刻的定位帧 */
@@ -2436,7 +2430,7 @@
         '<span class="v ' + (cls || '') + '">' + v + '</span>' +
         '<span class="d">' + d + '</span></div>';
       // UTC 是**语句自带的**（历元粒度，1 s 或 0.1 s），不能拿插值出来的
-      // 日志时刻去重算 —— 两者在"MCU 按本地时区写时间戳"时会差好几个小时，
+      // 日志时刻去重算，两者在"MCU 按本地时区写时间戳"时会差好几个小时，
       // 用 f.t 重算等于把本地时间标成 UTC。所以这里只把粒度讲清楚：
       // 经纬度是插值的，UTC 是最近历元的。不说明的话，用户看到
       // 「视频时刻 12.4 s / UTC 12:00:12Z」会以为是程序算错了。
@@ -2483,7 +2477,7 @@
 
       const sl = $('#tl-slider');
       if (sl) {
-        // input 事件在拖动中连续触发 → 取帧要不插值地快，用静默模式避免整块重绘
+        // input 事件在拖动中连续触发 -> 取帧要不插值地快，用静默模式避免整块重绘
         sl.oninput = e => { this.stop(); this.seek(+e.target.value, false); };
       }
       const play = $('#btn-tl-play');
@@ -2530,7 +2524,7 @@
       const rng = $('#set-conf'); rng.style.setProperty('--p', (rng.value * 100) + '%');
       const rng2 = $('#set-iou'); rng2.style.setProperty('--p', (rng2.value * 100) + '%');
       // 只刷会话统计那一块（`#data-stat` 在设置页里）。训练指标已经搬到分析视图，
-      // 由 Analytics.render() 自己负责加载 —— 这里再调一次会白跑一趟请求。
+      // 由 Analytics.render() 自己负责加载，这里再调一次会白跑一趟请求。
       Analytics.renderSession();
     },
   };
@@ -2702,9 +2696,9 @@
 
     el() { return $('#model-select'); },
 
-    /** 绝对路径 → 「训练产物名 / 文件名」短标签。
+    /** 绝对路径 -> 「训练产物名 / 文件名」短标签。
      *  训练产物是 <run>/weights/best.pt，直接用父目录会得到 "weights / best.pt"，
-     *  导致 v1/v4 两个选项显示成同一个名字 —— 所以要再往上取一层。 */
+     *  导致 v1/v4 两个选项显示成同一个名字，所以要再往上取一层。 */
     label(p) {
       if (!p) return '未加载';
       const parts = String(p).split(/[\\/]/);
@@ -2768,7 +2762,7 @@
         '切换模型会在后端重新加载权重（约十几秒，期间该请求会阻塞）。\n\n' +
         '目标：' + this.label(weight) + '\n当前：' + this.label(this.loaded)
       )) {
-        el.value = this.loaded || '';   // 取消 → 回显当前
+        el.value = this.loaded || '';   // 取消 -> 回显当前
         return;
       }
 
@@ -3024,7 +3018,7 @@
     setSwitch($('#p-slice'), S.params.slice);
     $('#p-slice-opts').hidden = !S.params.slice;
     // 两个切片滑块的已填充比例：`.rng` 的轨道靠 `--p` 上色，
-    // 不更新的话滑块会永远显示默认的 30% —— 拖动后位置与填充对不上。
+    // 不更新的话滑块会永远显示默认的 30%，拖动后位置与填充对不上。
     const fillOf = el => {
       const min = +el.min, max = +el.max;
       el.style.setProperty('--p', ((+el.value - min) / (max - min) * 100) + '%');
@@ -3046,7 +3040,7 @@
 
     // 恢复默认推理参数。
     // 这不是"锦上添花"：conf 会持久化，一旦被拖到 0.99，界面就是满屏 0，
-    // 而当时的「重置」只清队列/选中，点了没反应 —— 用户只会认为功能坏了。
+    // 而当时的「重置」只清队列/选中，点了没反应，用户只会认为功能坏了。
     $('#btn-params-reset').onclick = () => {
       const d = BDS.DEFAULTS.params;
       S.params.conf = d.conf;
@@ -3056,7 +3050,7 @@
       S.params.slice = d.slice;
       S.params.sliceSize = d.sliceSize;
       S.params.sliceOverlap = d.sliceOverlap;
-      // 注意：不动 areaM2 —— 那是"这块地多大"的现场标定，不是筛选条件，
+      // 注意：不动 areaM2，那是"这块地多大"的现场标定，不是筛选条件，
       // 顺手清掉会让用户刚填的标定莫名其妙失效。
       BDS.prefs.save();
       syncParamUI();
@@ -3069,7 +3063,7 @@
     // 操作
     $('#btn-run').onclick = runInference;
 
-    // 人群密度标定：填画面实际覆盖面积 → 重跑当前帧得到密度与分级
+    // 人群密度标定：填画面实际覆盖面积 -> 重跑当前帧得到密度与分级
     // 回填上次的值，否则输入框空着、但标定其实还生效，看着像没保存
     if (S.params.areaM2 != null && $('#crowd-area')) $('#crowd-area').value = S.params.areaM2;
     renderVideoCrowdTip();
@@ -3379,14 +3373,14 @@
 
     // 连接探测是**异步**的：用户完全可能在它返回之前就点了「分析」。
     // 那次 go('analytics') 里 S.api.online 还是 false，任务汇总那一次取数被跳过，
-    // 而之后没有任何东西会再补一次 —— 页面就一直显示「尚无任务 / 0 已完成」，
+    // 而之后没有任何东西会再补一次，页面就一直显示「尚无任务 / 0 已完成」，
     // 后端明明有 8 条任务。所以探测回来是 online 就按当前视图补一次取数。
     // （实测：模型加载要几十秒时最容易撞上，因为这段时间页面已经可交互了。）
     if (online && S.view === 'analytics') Jobs.refresh();
     if (online && S.view === 'geo') Geo.render();
 
     // 模型选择器：拉取候选权重并绑定切换。
-    // 注意：此处不再自动载入演示场景——打开界面即为空态，
+    // 注意：此处不再自动载入演示场景，打开界面即为空态，
     // 需要演示图请手动点击「载入演示场景」。
     const msEl = $('#model-select');
     if (msEl) msEl.onchange = (e) => ModelSelector.switchTo(e.target.value);

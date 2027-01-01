@@ -1,19 +1,4 @@
-"""
-EMA 注意力模块（轻量化实现）
-
-设计要点：
-  - 沿 H / W 两个方向做全局池化，得到坐标位置先验；
-  - 1x1 卷积 + BN + SiLU 做通道融合，3x3 分组卷积做局部上下文建模；
-  - Sigmoid 门控回乘到输入特征。
-
-注意：本实现是“坐标注意力(Coordinate Attention)”思路的轻量化变体，
-并非原论文 EMA(Efficient Multi-Scale Attention) 的完整三支路结构。
-论文中请如实命名为“注意力引导模块 / EMA-lite”，避免“挂名”。
-
-yaml 用法：[-1, 1, EMAAttention, [<nominal_out_channels>, <groups>]]
-其中 nominal_out_channels 填“该处输入通道的原始数值”，
-框架会按 width 乘子缩放，最终 c2 会自动等于输入通道 c1。
-"""
+"""EMA 注意力模块（轻量化实现）"""
 import torch
 import torch.nn as nn
 

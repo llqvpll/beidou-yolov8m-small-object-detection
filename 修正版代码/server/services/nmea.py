@@ -1,38 +1,4 @@
-"""NMEA 0183 解析器（纯标准库，零第三方依赖）。
-
-为什么自己写而不用 pynmea2
---------------------------
-1. 只依赖标准库，没有安装失败的可能；串口模块本身（pyserial）已经是可选依赖，
-   再把解析也压成可选依赖，会让"北斗"这条链路在评审环境里说不清楚。
-2. 需要把 GGA / RMC / GSA / GSV **四类语句合并成一个定位帧**（含定位质量、
-   DOP、卫星方位角高度角）。现成库大多只做"单句 → 对象"的翻译，合并逻辑仍要自己写，
-   那还不如把解析也一起摊开，逻辑全在明面上。
-3. 论文里"北斗"唯一可被验证的技术点就是这里，用黑盒库反而不好解释。
-
-支持的语句
-----------
-==================  ====================================================
-语句                取用的字段
-==================  ====================================================
-``GGA``             定位质量、已用卫星数、HDOP、经纬度、海拔、大地水准面差距、UTC
-``RMC``             有效性标志、速度（节）、航向、日期、模式指示符
-``GSA``             DOP（PDOP/HDOP/VDOP）、定位类型（1=未定位 / 2=二维 / 3=三维）
-``GSV``             可见卫星的 PRN、方位角、高度角、信噪比
-==================  ====================================================
-
-对多星座的处理
---------------
-北斗模块通常同时输出 GPS 与北斗，语句前缀会是 ``GP`` / ``GN`` / ``BD`` / ``GB``。
-本模块**不区分星座**，按前缀后两位识别语句类型，把各星座的 GSV 卫星合并进同一张星空图，
-但在每颗卫星上保留 ``talker`` 字段，便于前端区分来源。
-
-校验和
-------
-``*`` 之后的两字节十六进制是 ``$`` 与 ``*`` 之间所有字符的异或。
-**有 ``*`` 就校验，不通过直接丢弃**（这是防串口噪声产生假坐标的关键）；
-没有 ``*`` 的（部分日志工具会剥掉）仍接受，但会记入 ``no_checksum`` 计数，
-便于事后判断"这批数据是不是被处理过"。
-"""
+"""NMEA 0183 解析器（纯标准库，零第三方依赖）。"""
 from __future__ import annotations
 
 import logging
@@ -41,7 +7,7 @@ from dataclasses import dataclass, field
 
 log = logging.getLogger("server.nmea")
 
-# 定位质量（GGA 第 6 字段）→ 中文。0 与 8 都不是可用定位。
+# 定位质量（GGA 第 6 字段）-> 中文。0 与 8 都不是可用定位。
 FIX_QUALITY_ZH: dict[int, str] = {
     0: "无定位",
     1: "单点定位",
@@ -94,10 +60,7 @@ def checksum_of(payload: str) -> str:
 
 
 def parse_line(line: str) -> Sentence | None:
-    """解析单行 NMEA。**不做校验和判断**（由 :func:`verify` 负责），只做结构解析。
-
-    返回 ``None`` 表示：不是本模块关心的语句（含 ``$P...`` 私有语句、空行、注释）。
-    """
+    """解析单行 NMEA。不做校验和判断（由 :func:`verify` 负责），只做结构解析。"""
     if not line:
         return None
     s = line.strip()
@@ -134,7 +97,7 @@ def verify(sentence: Sentence) -> bool | None:
 
 
 def _f(v: str) -> float | None:
-    """空字段/非法数字一律给 ``None`` —— 不给 0 那种会被误读成"真的是 0"的假值。"""
+    """空字段/非法数字一律给 ``None``，不给 0 那种会被误读成"真的是 0"的假值。"""
     if v is None:
         return None
     v = v.strip()
@@ -152,11 +115,7 @@ def _i(v: str) -> int | None:
 
 
 def _dm_to_deg(v: str) -> float | None:
-    """``ddmm.mmmm`` / ``dddmm.mmmm`` → 十进制度。
-
-    不靠字段长度猜，直接按"整数部分去掉末两位即为度"来切，
-    纬度（2 位度）与经度（3 位度）共用一套逻辑。
-    """
+    """``ddmm.mmmm`` / ``dddmm.mmmm`` -> 十进制度。"""
     f = _f(v)
     if f is None:
         return None
@@ -177,10 +136,7 @@ def _lat_lon(value: str, hemi: str) -> float | None:
 
 
 def _hhmmss_to_iso(t: str, date_ddmmyy: str | None) -> str | None:
-    """UTC 时间 ``hhmmss.sss`` (+ RMC 的 ``ddmmyy``) → ``YYYY-MM-DDTHH:MM:SSZ``。
-
-    只有时间没有日期时给 ``HH:MM:SSZ`` 形式（GGA 单句就属于这种情况）。
-    """
+    """UTC 时间 ``hhmmss.sss`` (+ RMC 的 ``ddmmyy``) -> ``YYYY-MM-DDTHH:MM:SSZ``。"""
     f = _f(t)
     if f is None:
         return None
@@ -205,14 +161,7 @@ def _hhmmss_to_iso(t: str, date_ddmmyy: str | None) -> str | None:
 
 @dataclass
 class NmeaAccumulator:
-    """把连续多句 NMEA 合并成"最新定位帧"。
-
-    设计上**只记最新状态**，不做历史缓存——历史由视频任务自己按帧记录，
-    这里再存一份只会带来两处不一致的风险。
-
-    计数器的意义：串口噪声、接线不良、模块未定位，都会表现为"语句解析失败率升高"，
-    没有计数器就只能看到"没数据"，排查时无从下手。
-    """
+    """把连续多句 NMEA 合并成"最新定位帧"。"""
 
     date: str | None = None          # RMC 给的 ddmmyy，用于补全 GGA 的时间
     sentences: int = 0               # 累计解析成功的语句数
@@ -329,9 +278,9 @@ class NmeaAccumulator:
 
     def _on_gsv(self, s: Sentence) -> None:
         f = s.fields
-        # GSV 前 3 个字段是「总句数 / 本句序号 / 可见卫星数」，卫星从**下标 3** 开始，
+        # GSV 前 3 个字段是「总句数 / 本句序号 / 可见卫星数」，卫星从下标 3 开始，
         # 每 4 个字段一颗（PRN / 高度角 / 方位角 / 信噪比）。
-        # 这里从 4 开始遍历过一次，结果整排卫星错位一格 —— 单测锁死了这个下标。
+        # 这里从 4 开始遍历过一次，结果整排卫星错位一格，单测锁死了这个下标。
         if len(f) < 3:
             return
         total = _i(f[0]) or 1
@@ -425,11 +374,7 @@ class NmeaAccumulator:
         }
 
     def reset(self) -> None:
-        """清空全部状态（切换定位源时用）。
-
-        显式逐项清，而不是重跑 ``__init__``：后者能"碰巧"跑对，
-        但只要将来有人给某字段加了外部引用，就会留下悬空状态。
-        """
+        """清空全部状态（切换定位源时用）。"""
         self.date = None
         self.sentences = 0
         self.checksum_errors = 0

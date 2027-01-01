@@ -1,18 +1,4 @@
-"""一键构建 Rust 局部密度库并复制到 server/native/。
-
-用法（在 修正版代码/rust_density/ 下）：
-
-    python build.py          # cargo build --release + 复制到 ../server/native/
-    python build.py --test   # 先跑 cargo test 再构建
-
-说明：
-- 需要本机已安装 Rust（cargo / rustc）。
-- Windows(GNU 工具链) 在**含中文的路径**上链接时会报
-  `ld: cannot open output file ...`，所以脚本自动把 CARGO_TARGET_DIR
-  指到纯 ASCII 的临时目录，再把产物复制回来。
-- 构建失败不影响 Python 侧运行：server/services/local_density.py
-  会自动回退到等价的纯 Python 实现（只是慢一些）。
-"""
+"""一键构建 Rust 局部密度库并复制到 server/native/。"""
 from __future__ import annotations
 
 import os

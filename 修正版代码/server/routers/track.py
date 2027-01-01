@@ -1,8 +1,4 @@
-"""存储卡日志轨迹：导入 / 查询 / 对齐。
-
-对应用户的实际路线：模块接单片机 → MCU 把 NMEA + 时间写进存储卡 →
-事后把「视频」和「存储卡内容」一起导入，拖动时间轴查看任意时刻的定位。
-"""
+"""存储卡日志轨迹：导入 / 查询 / 对齐。"""
 from __future__ import annotations
 
 import uuid
@@ -35,12 +31,7 @@ async def import_track(
     settings: Settings = Depends(get_settings),
     _: None = Depends(require_api_key),
 ) -> dict:
-    """把日志解析成可拖动的时间索引轨迹。
-
-    返回的 ``diagnose`` 是**给用户看的**：识别出的时间戳格式、历元数、时长、
-    认不出的行、以及下一步建议。格式对不上时用户能立刻看到差在哪，
-    不必反复猜"为什么没反应"。
-    """
+    """把日志解析成可拖动的时间索引轨迹。"""
     data = await file.read()
     if len(data) > settings.max_track_bytes:
         raise PayloadTooLargeError(f"日志过大（>{settings.MAX_TRACK_MB}MB）")
@@ -65,15 +56,12 @@ def track_at(
     interpolate: bool = Query(True, description="是否在相邻历元间插值"),
     track: TrackService = Depends(get_track),
 ) -> dict:
-    """返回该时刻的定位帧（含卫星明细，可直接驱动星空图）。
-
-    未对齐时结果里带 ``aligned=false``，界面必须据此提示"当前按起点对齐"。
-    """
+    """返回该时刻的定位帧（含卫星明细，可直接驱动星空图）。"""
     fix = track.at(t, interpolate=interpolate)
     if fix is None:
         return {"found": False, "t": t, "fix": None,
                 "message": "还没有导入日志，或日志里没有可用的定位点。"}
-    # 回显 t_video：fix["t"] 是**日志时间轴**上的值（绝对时间日志下就是个 Unix 秒），
+    # 回显 t_video：fix["t"] 是日志时间轴上的值（绝对时间日志下就是个 Unix 秒），
     # 调用方真正要的是视频时刻，别让它自己去记。
     return {"found": True, "t": t, "t_video": t, "fix": fix}
 

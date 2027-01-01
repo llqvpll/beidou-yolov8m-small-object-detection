@@ -1,33 +1,5 @@
 # -*- coding: utf-8 -*-
-"""一键重出「论文配图」：把训练曲线与验证图重画成当前这一份权重对应的版本。
-
-为什么需要这个脚本
-------------------
-服务端「分析 · 模型与训练」里那一块配图，默认取自当前权重所属 run 目录里的
-ultralytics 原图。那些图是**训练结束时**画的，和页面 KPI 不是同一次测量：
-
-    KPI / 收敛曲线  取 max(mAP50)          → 本项目第 74 轮，0.44573
-    best.pt         取 max(fitness)        → 本项目第 66 轮，0.44383
-                    fitness = 0.1*mAP50 + 0.9*mAP50-95
-
-PR / F1 / 混淆矩阵都是拿 best.pt 复评生成的，所以图上写 0.442、KPI 写 44.6%，
-同屏出现就像数据是拼凑的。本脚本把配图全部重做成与当前权重严格对应的一批，
-放进 <代码目录>/figures/；后端**优先**展示这个目录（为空才回落 run 原图）。
-
-两件事分别由谁做
-----------------
-  MATLAB          画 results.csv 里有的东西：mAP / P / R / 损失 / 学习率
-  ultralytics val 画 results.csv 里**没有**的东西：PR / F1 / P-R 曲线、混淆矩阵
-                  （需要逐类预测，无法从 csv 反推）
-
-用法
-----
-    python 生成论文配图.py                     # 自动挑 results.csv 最新的 run
-    python 生成论文配图.py --run visdrone_v4
-    python 生成论文配图.py --no-matlab          # 只重跑验证
-    python 生成论文配图.py --no-val             # 只出 MATLAB 曲线
-    python 生成论文配图.py --project D:/runs --out D:/figs
-"""
+"""一键重出「论文配图」：把训练曲线与验证图重画成当前这一份权重对应的版本。"""
 from __future__ import annotations
 
 import argparse
@@ -50,7 +22,7 @@ VAL_FILES = {
     "confusion_matrix_normalized.png": "val_confusion_matrix_norm.png",
     # val_batch0_pred.jpg（验证集预测样例）已按用户要求从界面撤下。
     # 这里仍保留生成（重跑验证时顺手产出，留档用），但后端 metrics.py 的
-    # HIDDEN_ARTIFACTS 会把它从配图列表中过滤掉 —— 生成与展示是两回事。
+    # HIDDEN_ARTIFACTS 会把它从配图列表中过滤掉，生成与展示是两回事。
     "val_batch0_pred.jpg": "val_batch0_pred.jpg",
 }
 
@@ -91,26 +63,13 @@ def read_rows(csv_path: Path) -> list[dict]:
 
 
 def looks_like_smoke(name: str) -> bool:
-    """冒烟 / 自检 / 临时目录 —— 能跑通流程，但指标没有意义。"""
+    """冒烟 / 自检 / 临时目录，能跑通流程，但指标没有意义。"""
     n = name.lower()
     return n.startswith(("smoke", "gpu_check", "debug", "_")) or "smoke" in n
 
 
 def pick_run(project: Path, run: str | None, use_backend: bool = True) -> tuple[Path | None, str]:
-    """挑一个 run 目录 → ``(目录, 依据说明)``。
-
-    **优先用后端自己的权重候选表**（``Settings.weights_candidates``：
-    RUN_NAMES 按优先级、FALLBACK_RUN_NAMES 单独兜底）。这样"脚本出的图"与
-    "后端实际加载的权重"必定是同一个 run，不会出现图和页面各说各话。
-
-    ⚠ 千万不要按 ``results.csv`` 的 mtime 挑"最新"：冒烟测试 ``smoke_visinit``
-    的 csv 比 ``visdrone_v4`` 新，会把 3 个 epoch 的玩具模型图**覆盖**掉真图。
-    实测踩过一次（本项目历史上"冒烟模型静默顶替真实权重"的同一类错误，
-    只是换了个地方复现）。
-
-    ``use_backend=False`` 时跳过第 1 步，只走扫描兜底 —— 测试用它去掉对
-    本机训练目录的依赖。
-    """
+    """挑一个 run 目录 -> ``(目录, 依据说明)``。"""
     if run:
         cand = Path(run)
         if not cand.is_dir():
@@ -140,7 +99,7 @@ def pick_run(project: Path, run: str | None, use_backend: bool = True) -> tuple[
     if not pool:
         return None, f"{project} 下没有含 results.csv 的 run 目录"
     newest = max(pool, key=lambda c: (c / "results.csv").stat().st_mtime)
-    note = "扫描目录取最新" if real else "扫描目录取最新（**只找到冒烟目录**）"
+    note = "扫描目录取最新" if real else "扫描目录取最新（只找到冒烟目录）"
     return newest, note
 
 
@@ -215,7 +174,7 @@ def run_validation(weights: Path, data: Path, project: Path, name: str,
 
 
 def report(run_dir: Path) -> None:
-    """把两个「最优」口径打出来 —— 这正是页面图上数字对不上的原因。"""
+    """把两个「最优」口径打出来，这正是页面图上数字对不上的原因。"""
     rows = read_rows(run_dir / "results.csv")
     if not rows:
         return
@@ -231,11 +190,11 @@ def report(run_dir: Path) -> None:
     say()
     say("两个「最优」口径（页面上的 44.6% 与 44.2% 就是这么来的）：")
     say(f"  mAP50 峰值   epoch {b_map.get('epoch')}   mAP50={f(b_map, 'metrics/mAP50(B)'):.5f}"
-        "   ← KPI 与收敛曲线用它")
+        "   <- KPI 与收敛曲线用它")
     say(f"  fitness 最优 epoch {b_fit.get('epoch')}   mAP50={f(b_fit, 'metrics/mAP50(B)'):.5f}"
-        "   ← best.pt 存的是这一轮，PR 曲线/混淆矩阵用它")
+        "   <- best.pt 存的是这一轮，PR 曲线/混淆矩阵用它")
     if b_map.get("epoch") != b_fit.get("epoch"):
-        say("  两者不是同一轮 —— 图与 KPI 数字不同是正常的，不是数据错误。")
+        say("  两者不是同一轮，图与 KPI 数字不同是正常的，不是数据错误。")
 
 
 def main() -> int:
@@ -260,7 +219,7 @@ def main() -> int:
     runs_root = Path(args.project)
 
     say("=" * 62)
-    say("  生成论文配图 —— 让页面上的图与当前权重严格对应")
+    say("  生成论文配图，让页面上的图与当前权重严格对应")
     say("=" * 62)
 
     run_dir, why = pick_run(runs_root, args.run)
@@ -272,7 +231,7 @@ def main() -> int:
     say(f"依据   {why}")
     say(f"概况   {describe(run_dir)}")
 
-    # 冒烟 / 自检产物：指标没有意义，默认拒绝出图 —— 否则会把真图覆盖成玩具模型的图。
+    # 冒烟 / 自检产物：指标没有意义，默认拒绝出图，否则会把真图覆盖成玩具模型的图。
     if looks_like_smoke(run_dir.name) and not args.allow_smoke:
         say()
         say(f"[拒绝] 「{run_dir.name}」看起来是冒烟/自检产物，指标没有意义。")

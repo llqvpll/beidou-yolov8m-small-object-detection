@@ -1,5 +1,5 @@
 /* ============================================================================
- * core.js — 基础层
+ * core.js：基础层
  *   · util     通用工具
  *   · CLASSES  类别定义
  *   · PALETTES 配色方案
@@ -249,7 +249,7 @@
       sentences: 0, checksum_errors: 0, message: null,
       gsd_m_per_px: 0, gsd_calibrated: false, estimated: false,
       // 北斗特色服务三块。**初值一律 null / 空对象**，不预置任何"看起来正常"
-      // 的默认档位或时间 —— 后端没给就是没给，界面显示 "—" 并说明原因。
+      // 的默认档位或时间，后端没给就是没给，界面显示 "—" 并说明原因。
       accuracy_tier: null, accuracy_message: null,
       timebase: null, composition: null,
     },
@@ -384,8 +384,8 @@
       detectJson: ['/api/v1/detect/json', '/api/detect'],
       // 后端只有单数 POST /api/v1/video；把真实路径放最前，
       // 避免被 / 挂载的 StaticFiles 兜底成「405 Method Not Allowed」。
-      // ⚠ 这组**只用于 POST 建任务**。列表查询用的是 videoList（见下），
-      // 别把两者混在一张表里 —— 那正是「任务汇总永远是空的」的原因。
+      //  这组**只用于 POST 建任务**。列表查询用的是 videoList（见下），
+      // 别把两者混在一张表里，那正是「任务汇总永远是空的」的原因。
       videos: ['/api/v1/video', '/api/v1/videos', '/api/video'],
       // 列出近期任务：后端是 GET /api/v1/jobs（复数、且不叫 video）。
       // 只列真实路径：候选表里塞猜测项会白白多打几次 404。
@@ -398,8 +398,7 @@
       metrics: ['/api/v1/metrics', '/api/metrics'],
       models: ['/api/v1/models', '/api/models'],
       modelSwitch: ['/api/v1/models/switch', '/api/models/switch'],
-      // 存储卡日志轨迹（离线路线）。后端只有这几个真实路径，不要加猜测项 ——
-      // 挂载在 "/" 的 StaticFiles 会把不存在的 POST 兜底成 405，
+      // 存储卡日志轨迹（离线路线）。后端只有这几个真实路径，不要加猜测项，// 挂载在 "/" 的 StaticFiles 会把不存在的 POST 兜底成 405，
       // 而业务错误处理若把它当致命失败，就会在正确路径之前先弹一个错。
       track: ['/api/v1/track'],
       trackImport: ['/api/v1/track/import'],
@@ -526,7 +525,7 @@
     /**
      * 按视频时刻取单帧。**不要用在拖动/回放的循环里。**
      *
-     * 界面上的取帧一律走 ``Track.frameAt()`` 的本地插值 —— 这条接口每次调用
+     * 界面上的取帧一律走 ``Track.frameAt()`` 的本地插值，这条接口每次调用
      * 都是一个 HTTP 请求，一秒 60 次会把浏览器的连接池拖死（实测表现为请求
      * 全部挂到 120 s 客户端超时、页面看起来卡住）。留着它是给探针和
      * 单次查询用的。
@@ -953,7 +952,7 @@
         }
       });
 
-      // 建筑：投影 → 屋顶 → 细节（投影用模糊模拟太阳软阴影）
+      // 建筑：投影 -> 屋顶 -> 细节（投影用模糊模拟太阳软阴影）
       buildings.forEach(bd => {
         g.save();
         g.filter = 'blur(4px)';
@@ -1168,7 +1167,7 @@
       const og = out.getContext('2d');
       og.imageSmoothingEnabled = true;
       og.imageSmoothingQuality = 'high';
-      // 注意：这里不要加 ctx.filter——带 filter 的 drawImage 会绕过高质量
+      // 注意：这里不要加 ctx.filter，带 filter 的 drawImage 会绕过高质量
       // 降采样路径，画面会明显发糊。软化交给超采样本身即可。
       og.drawImage(cv, 0, 0, W, H);
 
@@ -1240,10 +1239,10 @@
 
   /* ----------------------------------------------------------- 地理换算 */
   /**
-   * 像素 → 经纬度。**与后端 geo_map 用同一个 GSD**（由接口下发，见 beidou.gsd_m_per_px）。
+   * 像素 -> 经纬度。**与后端 geo_map 用同一个 GSD**（由接口下发，见 beidou.gsd_m_per_px）。
    *
    * 历史上这里是 `0.00001 * (w/640)` 度/像素（1920 宽 ≈ 2.94 m/px），
-   * 而 ENU 那边写死 0.021 m/px —— 同一张图差约 140 倍，表格里两列数字互相矛盾。
+   * 而 ENU 那边写死 0.021 m/px，同一张图差约 140 倍，表格里两列数字互相矛盾。
    *
    * 没有有效定位、或 GSD 为 0（未标定且不允许估算）时返回 null，
    * 由调用方显示"—"。**不要退化成 0**：那会画出一个假坐标。
@@ -1263,7 +1262,7 @@
     };
   };
 
-  /** 像素 → 本地 ENU（东/北，单位米）。GSD 同样取自接口，不再写死常数。 */
+  /** 像素 -> 本地 ENU（东/北，单位米）。GSD 同样取自接口，不再写死常数。 */
   BDS.enuFromPixel = function (cx, cy, w, h) {
     const b = Store.state.beidou || {};
     const gsd = +b.gsd_m_per_px || 0;
@@ -1274,18 +1273,18 @@
     };
   };
 
-  /** 米 → 人类可读（本地散点轴的刻度用） */
+  /** 米 -> 人类可读（本地散点轴的刻度用） */
   BDS.fmtMeters = function (v) {
     if (v == null) return '—';
     return (Math.abs(v) >= 1000 ? (v / 1000).toFixed(2) + ' km' : v.toFixed(1) + ' m');
   };
 
   /**
-   * 经纬度 → 本地 ENU（东/北，单位米），基准是 (refLat, refLon)。
+   * 经纬度 -> 本地 ENU（东/北，单位米），基准是 (refLat, refLon)。
    *
    * 与 :func:`geoFromPixel` 严格互逆，用同一组常数：拖动时间轴时，
    * 轨迹折线（经纬度来的）与目标点（像素来的）必须落在同一套坐标里，
-   * 否则两条线会差出一个比例尺 —— 这个坑在 geo_map / enuFromPixel 上踩过一次。
+   * 否则两条线会差出一个比例尺，这个坑在 geo_map / enuFromPixel 上踩过一次。
    */
   BDS.enuFromGeo = function (lat, lon, refLat, refLon) {
     if (lat == null || lon == null || refLat == null || refLon == null) return { e: null, n: null };

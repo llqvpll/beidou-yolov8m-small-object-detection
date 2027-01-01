@@ -1,9 +1,4 @@
-"""定位精度档位 / 时间基准 / 星座构成 的单元测试。
-
-这三块是本项目"与北斗结合"的抓手，共同遵循同一条原则：
-**判不出来就是 None + 说明原因，绝不回退到看起来正常的默认值。**
-所以测试的重点不是"happy path 对不对"，而是"**判不出来的时候有没有说出来**"。
-"""
+"""定位精度档位 / 时间基准 / 星座构成 的单元测试。"""
 from __future__ import annotations
 
 import pytest
@@ -33,7 +28,7 @@ class TestAccuracyTier:
     def test_single_point(self):
         key, msg = classify(usable=True, source="serial", fix_quality=1, mode=None)
         assert key == "single"
-        # 说明里要点出这是**系统能力**，不能说成本机实测
+        # 说明里要点出这是系统能力，不能说成本机实测
         assert "系统能力" in msg
 
     def test_mode_r_beats_missing_fix_quality(self):
@@ -42,7 +37,7 @@ class TestAccuracyTier:
         assert key == "fixed"
 
     def test_unknown_fix_quality_is_not_silently_downgraded(self):
-        """fix_quality=9 不在已知档位 → 必须返回 None，不能当作单点定位。"""
+        """fix_quality=9 不在已知档位 -> 必须返回 None，不能当作单点定位。"""
         key, msg = classify(usable=True, source="serial", fix_quality=9, mode=None)
         assert key is None
         assert "无法判定" in msg
@@ -59,7 +54,7 @@ class TestAccuracyTier:
         assert "模拟" in msg
 
     def test_stale_dgps_age_downgrades_to_single(self):
-        """模块仍报 RTK 固定解、但改正数已过期 —— 最危险的一类"看起来正常"。"""
+        """模块仍报 RTK 固定解、但改正数已过期，最危险的一类"看起来正常"。"""
         key, msg = classify(usable=True, source="serial", fix_quality=4, mode=None,
                             dgps_age=DGPS_AGE_LIMIT_S + 1)
         assert key == "single"
@@ -76,7 +71,7 @@ class TestAccuracyTier:
         assert key == "fixed"
 
     def test_conflicting_quality_and_mode_takes_the_coarser(self):
-        """宁可低估精度，不可高估。fix_quality 说固定解、mode 说单点 → 取单点。"""
+        """宁可低估精度，不可高估。fix_quality 说固定解、mode 说单点 -> 取单点。"""
         key, _ = classify(usable=True, source="serial", fix_quality=4, mode="A")
         assert key == "single"
 
@@ -101,7 +96,7 @@ class TestTimeBase:
         assert parse_utc_epoch("2026-09-25T11:22:33.500Z") == 1790335353.5
 
     def test_time_only_returns_none(self):
-        """只有时分秒时**必须**返回 None：猜个日期会让偏差错到"差一天"。"""
+        """只有时分秒时必须返回 None：猜个日期会让偏差错到"差一天"。"""
         assert parse_utc_epoch("11:22:33Z") is None
         assert parse_utc_epoch("11:22:33") is None
 
@@ -146,11 +141,7 @@ class TestTimeBase:
         assert "北斗" in tb.source_zh
 
     def test_replay_source_does_not_report_a_fake_clock_delta(self):
-        """回放日志的 UTC 是"当时"，与本机相差的是**回放跨度**，不是时钟偏差。
-
-        这是最容易做错的一处：拿一个几小时的跨度当"本机时钟偏差"报出去，
-        用户会去校准一个本来正常的时钟，而真正的偏差被这个假数字盖住了。
-        """
+        """回放日志的 UTC 是"当时"，与本机相差的是回放跨度，不是时钟偏差。"""
         tb = build_timebase(utc="2026-09-25T01:12:30Z", usable=True, source="file",
                             local_epoch=1790311984.0)
         assert tb.utc_epoch is not None      # 时刻本身可信、可显示
@@ -183,7 +174,7 @@ class TestConstellation:
         assert out["beidou_visible"] == 2
 
     def test_used_by_constellation_is_never_fabricated(self):
-        """合并语句里拆不出"参与解算"的星座归属 → 必须为 None，不按比例摊派。"""
+        """合并语句里拆不出"参与解算"的星座归属 -> 必须为 None，不按比例摊派。"""
         out = build_composition([{"talker": "BD"}, {"talker": "GP"}], 9)
         assert out["used_total"] == 9
         assert out["used_by_constellation"] is None

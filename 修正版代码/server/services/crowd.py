@@ -1,30 +1,4 @@
-"""人群密度监测与聚集预警。
-
-设计要点
---------
-1. **计数口径**：VisDrone 的 ``pedestrian``(0) 与 ``people``(1) 都算人。
-   其中 ``people`` 是「密集人群」标注——一个框代表多个人，难以逐人分离。
-   因此按 ``people_weight`` 折算（默认 **1.0**，即保守低估不夸大）。
-   原始的两类计数会**分别上报**，便于按需自行调整口径。
-
-2. **密度换算必须有标定**：需要画面实际覆盖面积，两种给法
-   - ``area_m2``        直接给面积（m²）
-   - ``meters_per_px``  给比例尺（米/像素），面积 = 宽 × 高 × 比例尺²
-
-   **两者都没给时绝不硬算密度**，只报人数和占比。宁可不给，也不给拍脑袋的假数字。
-
-3. **尺度无关的参考量** ``occupancy_ratio``：人群框面积 / 画面面积。
-   不需要任何标定，适合"先看看挤不挤"。但它受拍摄高度影响，不能当绝对密度用。
-
-4. **分级阈值**（人/m²）参考 Fruin 服务水平与多起踩踏事故复盘：
-   ``<1 正常 | 1~2 关注 | 2~4 警戒 | >4 危险``。阈值可配置。
-
-关键限制（必须在材料中如实说明）
-------------------------------
-**遮挡悖论**：人群越密，遮挡越严重，检测器越容易漏检——最需要准确的时候
-精度反而最低，高密度下计数会**系统性偏低**。所以本模块更适合
-「中低密度的态势感知与相对趋势判断」，不宜作为精确人数计量的依据。
-"""
+"""人群密度监测与聚集预警。"""
 from __future__ import annotations
 
 import logging
@@ -48,7 +22,7 @@ _ALERT_FROM = {"normal": False, "watch": False, "warn": True, "danger": True}
 
 def level_of(density: float | None, watch: float = 1.0, warn: float = 2.0,
              danger: float = 4.0) -> dict | None:
-    """按密度返回分级。density 为 None（未标定）时返回 None——不给假结论。"""
+    """按密度返回分级。density 为 None（未标定）时返回 None，不给假结论。"""
     if density is None:
         return None
     if density >= danger:
@@ -77,15 +51,7 @@ def analyze(
     local_cols: int = 4,
     local_rows: int = 4,
 ) -> dict:
-    """从检测结果统计人群，返回 ``{"count", ..., "density", "level", "local", ...}``。
-
-    :param boxes: ``[(x1, y1, x2, y2, class_id, conf), ...]``（``_parse`` 的输出格式）
-    :param area_m2: 画面实际覆盖面积（m²）；与 ``meters_per_px`` 二选一，优先此项
-    :param meters_per_px: 比例尺（米/像素）
-    :param local_enabled: 是否在人数统计之后追加**局部密度网格**计算（见 local_density.py）
-    :param local_cols: 局部网格列数（默认 4）
-    :param local_rows: 局部网格行数（默认 4）
-    """
+    """从检测结果统计人群，返回 ``{"count", ..., "density", "level", "local", ...}``。"""
     n_ped = 0
     n_ppl = 0
     box_area = 0.0
@@ -175,10 +141,7 @@ def analyze(
 
 
 class FrameSeries:
-    """视频逐帧人群累积器：记录每帧人数/密度，最后给出汇总与抽稀后的曲线。
-
-    曲线默认最多 ``max_points`` 个点，超长视频均匀抽稀，避免把几万个数字塞进 JSON。
-    """
+    """视频逐帧人群累积器：记录每帧人数/密度，最后给出汇总与抽稀后的曲线。"""
 
     def __init__(self, max_points: int = 300) -> None:
         self.max_points = max(10, int(max_points))

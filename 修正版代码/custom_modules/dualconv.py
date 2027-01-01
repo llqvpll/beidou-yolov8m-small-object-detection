@@ -1,17 +1,4 @@
-"""
-DualConv —— 双路轻量卷积（对齐论文结构）
-
-修复要点：
-  1. 原实现是 conv3x3(groups) -> conv1x1 的“串联”，等于两层线性叠加，
-     中间缺非线性；且与 DualConv 论文的“并联”结构不符。
-     本实现改为 **并联**：3x3 分组卷积 + 1x1 点卷积后相加。
-  2. 补上 channel shuffle（分组卷积后组间信息不流通，是精度损失的主因）。
-  3. 补上 BatchNorm + SiLU。
-
-参数量对比（g=4）： 9·in·out/g + in·out = 3.25·in·out，约为标准 3x3 卷积的 36%。
-
-yaml 用法：[-1, 1, DualConv, [<nominal_out_channels>, <k>, <stride>]]
-"""
+"""DualConv，双路轻量卷积（对齐论文结构）"""
 import math
 
 import torch

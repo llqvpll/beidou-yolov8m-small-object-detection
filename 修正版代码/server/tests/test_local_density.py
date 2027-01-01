@@ -1,11 +1,4 @@
-"""局部人群密度（Rust 加速 + Python 回退）的单元测试。
-
-重点验证：
-- 局部网格能把"角落聚集"从全局平均里揪出来（这是引入局部密度的动机）；
-- 与全局 `crowd.analyze` 的既有字段完全兼容，不破坏原行为；
-- 未标定时不给假密度；
-- 纯 Python 回退与 Rust 引擎结果一致。
-"""
+"""局部人群密度（Rust 加速 + Python 回退）的单元测试。"""
 import pytest
 
 from server.services.crowd import analyze, level_of
@@ -158,7 +151,7 @@ def test_rust_engine_is_actually_used_when_available():
 # ---------------------------------------------------------------- 接入 crowd.analyze
 
 def test_crowd_analyze_risk_uses_local_peak():
-    """全局等级 normal，但局部峰值达到 watch → risk_level 取局部，且不改变原 level/density。"""
+    """全局等级 normal，但局部峰值达到 watch -> risk_level 取局部，且不改变原 level/density。"""
     boxes = [_box(5, 60, 15, 90) for _ in range(8)]
     r = analyze(boxes, 100, 100, area_m2=100.0, local_cols=4, local_rows=4)
     # 既有字段保持原语义（兼容旧调用方）
@@ -173,7 +166,7 @@ def test_crowd_analyze_risk_uses_local_peak():
 
 
 def test_crowd_analyze_local_escalates_to_warn_and_danger():
-    # 4×4 网格，单格 6.25 m²：16 人 → 2.56 人/m² → warn
+    # 4×4 网格，单格 6.25 m²：16 人 -> 2.56 人/m² -> warn
     boxes = [_box(5, 60, 15, 90) for _ in range(16)]
     r = analyze(boxes, 100, 100, area_m2=100.0)
     assert r["level"]["key"] == "normal"     # 全局 0.16
@@ -181,7 +174,7 @@ def test_crowd_analyze_local_escalates_to_warn_and_danger():
     assert r["risk_level"]["key"] == "warn"
     assert r["alert"] is True
 
-    # 32 人 → 5.12 人/m² → danger
+    # 32 人 -> 5.12 人/m² -> danger
     r2 = analyze([_box(5, 60, 15, 90) for _ in range(32)], 100, 100, area_m2=100.0)
     assert r2["risk_level"]["key"] == "danger"
     assert r2["risk_basis"] == "local_peak"

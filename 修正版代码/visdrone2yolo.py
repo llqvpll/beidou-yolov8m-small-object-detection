@@ -1,37 +1,4 @@
-r"""
-VisDrone2019-DET 标注 -> YOLO 格式 转换脚本
-
-为什么需要它：
-    VisDrone2019-DET 的标注 **不是** YOLO 格式。官方每行是 8 个逗号分隔的字段：
-
-        bbox_left, bbox_top, bbox_width, bbox_height, score, category, truncation, occlusion
-
-    而 ultralytics 训练需要的是每行 5 个字段、且都归一化到 [0,1] 的 YOLO 格式：
-
-        class_id  cx  cy  w  h
-
-    所以必须转换一次，否则 VisDrone.yaml 指向的 labels/ 根本不存在。
-
-类别的处理：
-    官方 category 共 12 个值（0=ignored regions, 1~10=有效类, 11=others）。
-    score=0 表示「该区域应被忽略」。本脚本按通行做法：
-      - 丢掉 score == 0 的行
-      - 丢掉 category == 0（ignored regions）和 category == 11（others）
-      - category 1~10 线性映射为 0~9，与 VisDrone.yaml 的 names 一一对应
-
-用法：
-    # 最常见：一次把 train / val 都转好，图片直接软链接（不额外占磁盘）
-    python visdrone2yolo.py --src D:/datasets/VisDrone2019-DET --dst D:/datasets/VisDrone
-
-    # 图片想真正复制一份（跨盘、或软链接失败时用）
-    python visdrone2yolo.py --src D:/datasets/VisDrone2019-DET --dst D:/datasets/VisDrone --mode copy
-
-    # 只转其中一个 split
-    python visdrone2yolo.py --src D:/datasets/VisDrone2019-DET --only train
-
-转换完成后，把 VisDrone.yaml 里的 path 指到 --dst 即可：
-    path: D:/datasets/VisDrone
-"""
+"""VisDrone2019-DET 标注 -> YOLO 格式 转换脚本"""
 import argparse
 import os
 import shutil
@@ -130,7 +97,7 @@ def convert_split(src_root, dst_root, split, mode, verbose=True):
 
     has_ann = os.path.isdir(ann_dir)
     if not has_ann:
-        print(f"[warn] {src_dir} 没有 annotations/（test 集通常就没有标注）—— 只拷图片。")
+        print(f"[warn] {src_dir} 没有 annotations/（test 集通常就没有标注），只拷图片。")
 
     files = [f for f in os.listdir(img_dir) if f.lower().endswith(IMG_EXT)]
     files.sort()

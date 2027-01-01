@@ -1,19 +1,4 @@
-"""训练指标服务：只读解析 YOLO 训练产物，供前端「模型 / 分析」视图展示真实数据。
-
-数据来源（**全部只读**，绝不改写训练产物）：
-  - ``<run>/results.csv``       逐 epoch 指标（ultralytics 官方列名，UTF-8）
-  - ``<run>/args.yaml``         本次训练超参
-  - ``<runs_root>/对比_*.txt``  多版本消融对比表（可选，自动探测）
-  - ``<figures_dir>/*.png``     项目内重绘图（MATLAB 重绘曲线 + 重跑验证的 PR/混淆矩阵）
-
-设计原则：
-  - 单例 + 惰性解析 + 结果缓存（训练结束后产物不再变化，缓存即可）；
-  - 任何字段缺失都返回 ``None`` 而不是抛异常，接口永不 500；
-  - 曲线全量返回（VisDrone 训练仅百余 epoch，体积可忽略，前端无需再降采样）；
-  - **配图优先用重绘图目录**：run 目录里的图是训练结束时画的，与页面 KPI 不同源
-    （best.pt 按 fitness 选轮，KPI 按 mAP50 峰值选轮），同屏会出现 44.6% / 44.2%
-    这类自相矛盾的读数。重绘图目录为空时才回落到 run 目录原图。
-"""
+"""训练指标服务：只读解析 YOLO 训练产物，供前端「模型 / 分析」视图展示真实数据。"""
 from __future__ import annotations
 
 import csv
@@ -39,7 +24,7 @@ RUN_ARTIFACTS: tuple[tuple[str, str], ...] = (
 )
 
 # 重绘图目录（settings.figures_dir）里优先展示的顺序与中文说明。
-# 不在此表内的图片按文件名排在后面 —— 换一批图不用改代码。
+# 不在此表内的图片按文件名排在后面，换一批图不用改代码。
 FIGURE_CAPTIONS: dict[str, str] = {
     "matlab_map.png": "mAP 收敛曲线（MATLAB 重绘）",
     "matlab_pr.png": "精确率 / 召回率（MATLAB 重绘）",
@@ -54,11 +39,11 @@ FIGURE_CAPTIONS: dict[str, str] = {
     "val_confusion_matrix_norm.png": "归一化混淆矩阵（当前权重重跑验证）",
 }
 
-# 明确**不展示**的配图。
+# 明确不展示的配图。
 #
 # 为什么需要它：FIGURE_CAPTIONS 只决定"优先顺序与中文说明"，
 # 不在表内的图片会走 `extra` 分支照样列出来（这是为了"换一批图不用改代码"）。
-# 所以只想删掉某一张时，光删 FIGURE_CAPTIONS 里的条目**没用**，必须在这里显式排除。
+# 所以只想删掉某一张时，光删 FIGURE_CAPTIONS 里的条目没用，必须在这里显式排除。
 #
 # val_batch0_pred.jpg（验证集预测样例）：按用户要求不展示。
 HIDDEN_ARTIFACTS: frozenset[str] = frozenset({
@@ -229,7 +214,7 @@ class MetricsService:
 
     @staticmethod
     def _pick_best(rows: list[dict]) -> dict | None:
-        """按 mAP50 取最优 epoch（**页面上「最佳 mAP50」这个 KPI 用的口径**）。"""
+        """按 mAP50 取最优 epoch（页面上「最佳 mAP50」这个 KPI 用的口径）。"""
         cand = [r for r in rows if "mAP50" in r]
         if not cand:
             return None
@@ -244,13 +229,7 @@ class MetricsService:
 
     @staticmethod
     def _pick_best_fitness(rows: list[dict]) -> dict | None:
-        """按 ultralytics 的 fitness 取最优 epoch —— **这才是 best.pt 存的那一轮**。
-
-        ``fitness = 0.1 * mAP50 + 0.9 * mAP50-95``（ultralytics 源码口径）。
-        它和 ``_pick_best``（按 mAP50）常常不是同一轮，实测本项目是第 66 轮 vs 第 74 轮，
-        于是 PR 曲线图例的 0.4438 与 KPI 的 0.44573 会对不上。把两个都报出来，
-        界面就能把差异讲清楚，而不是让人以为数据是拼凑的。
-        """
+        """按 ultralytics 的 fitness 取最优 epoch，这才是 best.pt 存的那一轮。"""
         cand = [r for r in rows if "mAP50" in r and "mAP50_95" in r]
         if not cand:
             return None
@@ -277,12 +256,7 @@ class MetricsService:
 
     @staticmethod
     def _list_artifacts(run_dir: Path) -> list[dict]:
-        """回退用：列出 run 目录里可直接展示的训练原图。
-
-        注意这些图是**训练结束时** ultralytics 画的，与页面 KPI 不是同一次测量
-        （best.pt 按 fitness 选轮，KPI 按 mAP50 峰值选轮），所以只在重绘图目录
-        为空时才用它们，并在 ``source`` 里标明来源供界面提示。
-        """
+        """回退用：列出 run 目录里可直接展示的训练原图。"""
         out: list[dict] = []
         for name, caption in RUN_ARTIFACTS:
             p = run_dir / name
@@ -296,12 +270,7 @@ class MetricsService:
         return out
 
     def _list_figures(self) -> list[dict]:
-        """列出项目内重绘图目录里的图（优先展示）。
-
-        顺序先按 ``FIGURE_CAPTIONS`` 声明（决定展示优先级与中文说明），
-        目录里其余图片按文件名追加 —— 换一批图不用改代码。
-        ``HIDDEN_ARTIFACTS`` 里的文件名一律跳过（连 extra 分支也不列）。
-        """
+        """列出项目内重绘图目录里的图（优先展示）。"""
         d = self.settings.figures_dir
         if not d.is_dir():
             return []
@@ -396,11 +365,7 @@ class MetricsService:
 
 
 def artifact_path(registry, settings: Settings, name: str) -> Path | None:
-    """把配图名解析成真实文件路径（做白名单校验，防目录穿越）。
-
-    查找顺序与 ``_list_artifacts`` 的优先级一致：**先重绘图目录，再 run 目录**。
-    两处都只允许单层文件名，且解析后必须仍在各自目录内。
-    """
+    """把配图名解析成真实文件路径（做白名单校验，防目录穿越）。"""
     if "/" in name or "\\" in name or name.startswith("."):
         return None
 

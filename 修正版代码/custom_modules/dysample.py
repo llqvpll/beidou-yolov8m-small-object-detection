@@ -1,18 +1,4 @@
-"""
-DySample —— 可学习偏移的动态上采样（轻量化实现）
-
-修复要点：
-  1. 原实现是 `x_up = interpolate(x) * sigmoid(mask)`，门控恒 <1，只能衰减激活；
-     本实现改为“学习采样偏移 + grid_sample”，采样位置可学习，不再压缩幅度。
-  2. 原实现把 1x1 卷积放在 2x 分辨率之后（FLOPs 为低分辨率的 4 倍）；
-     本实现把 pointwise 放回低分辨率上执行，理论上省 ~75% 计算量。
-
-说明：这是 DySample 思想的轻量化实现（单组、无 pixel_unshuffle 分支）。
-若需要与原论文完全对齐的多组 / 'pl' 风格，可在此基础上扩展 groups 与 offset 初始化。
-
-yaml 用法：[-1, 1, DySample, [<nominal_out_channels>, <scale>]]
-scale 默认 2；in/out 通道必须一致。
-"""
+"""DySample，可学习偏移的动态上采样（轻量化实现）"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

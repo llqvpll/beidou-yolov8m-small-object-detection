@@ -1,15 +1,4 @@
-"""训练配图的来源与优先级。
-
-背景（真实发生过）：页面 KPI 写「最佳 mAP50 44.6%」，而同一屏的 PR 曲线图例写
-`all classes 0.442`。两边都没错，但没人说明它们是**两次不同的测量** ——
-KPI 取 mAP50 峰值那一轮，best.pt 是按 fitness 选的另一轮。用户看到两个数不一致，
-合理地怀疑"这些图是从别处随便找来的"。
-
-这里的用例锁住三件事：
-  1. 配图**优先**取项目内重绘图目录，为空才回落到 run 目录原图，并如实上报来源；
-  2. 配图名的解析不会越出目录（防目录穿越）；
-  3. 两个「最优」口径都算出来并分别上报，界面才有机会把差异讲清楚。
-"""
+"""训练配图的来源与优先级。"""
 from __future__ import annotations
 
 import csv
@@ -50,9 +39,9 @@ def _run_dir(tmp_path, rows=None):
     (d / "weights" / "best.pt").write_bytes(b"not-a-real-checkpoint")
 
     rows = rows or [
-        # epoch 1：mAP50 更高 → KPI 口径的「最优」
+        # epoch 1：mAP50 更高 -> KPI 口径的「最优」
         [1, 100.0, 0.5, 1.0, 1.2, 0.50, 0.40, 0.50, 0.10, 0.4, 0.9, 1.1, 5e-4],
-        # epoch 2：mAP50-95 更高 → fitness 口径的「最优」（= best.pt 存的那一轮）
+        # epoch 2：mAP50-95 更高 -> fitness 口径的「最优」（= best.pt 存的那一轮）
         [2, 200.0, 0.4, 0.9, 1.1, 0.48, 0.42, 0.45, 0.25, 0.35, 0.85, 1.0, 4e-4],
     ]
     with open(d / "results.csv", "w", encoding="utf-8", newline="") as fh:
@@ -85,13 +74,13 @@ def test_figures_dir_takes_precedence_over_run_dir(tmp_path):
     names = [a["name"] for a in snap["artifacts"]]
     assert snap["artifacts_source"] == "figures"
     assert "matlab_map.png" in names
-    # run 目录里的原图不该再出现 —— 它们与 KPI 不同源，同屏会显得自相矛盾
+    # run 目录里的原图不该再出现，它们与 KPI 不同源，同屏会显得自相矛盾
     assert "results.png" not in names
     assert all(a["source"] == "figures" for a in snap["artifacts"])
 
 
 def test_run_dir_is_used_as_fallback_when_figures_empty(tmp_path):
-    """重绘图目录为空/不存在 → 回落到 run 目录，并如实标明来源为 run。"""
+    """重绘图目录为空/不存在 -> 回落到 run 目录，并如实标明来源为 run。"""
     run = _run_dir(tmp_path)
     svc = MetricsService(_Registry(run), _settings(tmp_path / "nope"))
 
@@ -109,7 +98,7 @@ def test_declared_order_wins_and_unknown_names_are_appended(tmp_path):
     svc = MetricsService(_Registry(run), _settings(figs))
 
     names = [a["name"] for a in svc.snapshot()["artifacts"]]
-    assert names[0] == "matlab_map.png"          # 声明过 → 排最前
+    assert names[0] == "matlab_map.png"          # 声明过 -> 排最前
     assert names[1:] == ["aaa_extra.png", "zzz_extra.png"]
 
 
@@ -157,12 +146,7 @@ def test_artifact_path_missing_file_returns_none(tmp_path):
 # ------------------------------------------------------ 两个「最优」
 
 def test_best_and_best_fitness_are_reported_separately(tmp_path):
-    """mAP50 峰值与 fitness 最优不是同一轮时，两个都要报出来。
-
-    夹具里 epoch 1 的 mAP50 更高（0.50），epoch 2 的 mAP50-95 更高（0.25），
-    fitness = 0.1*mAP50 + 0.9*mAP50-95 → epoch 2 胜出。这正是本项目
-    「KPI 44.6% / PR 曲线 44.2%」那个现象的成因。
-    """
+    """mAP50 峰值与 fitness 最优不是同一轮时，两个都要报出来。"""
     run = _run_dir(tmp_path)
     svc = MetricsService(_Registry(run), _settings(tmp_path / "nope"))
     snap = svc.snapshot()
@@ -190,7 +174,7 @@ def test_best_fitness_equals_best_when_same_epoch(tmp_path):
 
 
 def test_curves_and_best_come_from_the_same_results_csv(tmp_path):
-    """曲线长度、epoch 数与 best 必须同源 —— 否则页面上的图与数字又会打架。"""
+    """曲线长度、epoch 数与 best 必须同源，否则页面上的图与数字又会打架。"""
     run = _run_dir(tmp_path)
     snap = MetricsService(_Registry(run), _settings(tmp_path / "nope")).snapshot()
 

@@ -1,33 +1,4 @@
-"""
-YOLOv8m 改进模型训练脚本（修正版）
-
-相对原附录 train_v8.py 的改动：
-  [P0-1] 修正模型装配：原 `YOLO(pre_model_name, override_cfg)` 的第二个位置参数是
-         task 而非配置，导致自定义结构与损失从未生效。现改为
-         `YOLO(yaml).load(weights)`，并显式挂接模块与 NWD 损失。
-  [P0-3] 自定义模块的注册：未注册模块在 parse_model 里会走 `else: c2 = ch[f]` 分支，
-         args 原样传入、不做通道缩放，因此必须把类加入 ultralytics 的 base_modules。
-         `setup_custom()` 会检查并自动安装（写入源码，需重启一次进程）。
-  [P0-2] 结构配置合并为一份完整可加载的 v8 yaml（见 yolov8m_visdrone_improved.yaml）。
-  [P2-1] imgsz 由 list 改为 int（list 形式在 train 阶段非标准，易被静默忽略）。
-  [P2-2] cache: True -> 'disk'（VisDrone 高分辨率全量进内存极易 OOM）。
-  [P2-3] mixup: 0.5 -> 0.0（MixUp 混叠小目标，对 VisDrone 通常有害）。
-  [P2-4] 删除非法参数 augment=True。
-  [P2-5] copy_paste 仅在数据集含分割标注时有效，此处保留并注明。
-  [P2-6] exist_ok: True -> False，避免覆盖历史实验产物。
-  [P2-7] patience 注释与取值统一（20 -> 50）。
-  [P2-8] warmup_epochs 10 -> 5；AdamW 初始学习率 1e-3 -> 5e-4。
-  [P2-9] 增加 deterministic=True，配合 seed 提升可复现性。
-
-另：`--quick` 提供 CPU 冒烟测试模式（3% 数据 / 3 epoch / 640 / cpu），
-    几分钟即可验证「装补丁 → 建图 → 前向 → 反向 → 验证」全链路是否打通，
-    不追求精度；真实训练请在有 GPU 的机器上跑完整配置。
-
-[P0-4] device 自适应：原脚本 device 写死 '0'，在没有 NVIDIA 显卡的机器上直接抛
-       `ValueError: Invalid CUDA 'device=0' requested`。现改为先探测 torch.cuda，
-       无卡时自动回落 cpu；若此时跑的又是正式训练（非 --quick），则明确提示
-       「CPU 跑 VisDrone 不现实」并退出（如需硬跑可加 --force-cpu）。
-"""
+"""YOLOv8m 改进模型训练脚本（修正版）"""
 import os
 import sys
 
@@ -35,22 +6,22 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # polars(ultralytics 的依赖) 会做 CPU 指令集自检。本机取不到 cpuid，
-# 映射表为空 → 误报 "unknown feature flag: 'sse3'"（实际 CPU 支持 sse3/ssse3/avx2）。
+# 映射表为空 -> 误报 "unknown feature flag: 'sse3'"（实际 CPU 支持 sse3/ssse3/avx2）。
 # polars 官方提供了跳过开关，必须在 ultralytics 之前设置（ultralytics 是延迟导入 polars 的）。
 os.environ.setdefault("POLARS_SKIP_CPU_CHECK", "1")
 
 # 防显存碎片：VisDrone 每批实例数波动大（上百~近千），分配尺寸随之变化，
 # PyTorch 默认分配器的 reserved 会碎片化爬升（实测 batch3@1024 从 7.5G 爬到
-# 11.8G），在 Windows WDDM 下溢出到共享内存后训练速度塌方（0.7 s/it → 8+ s/it）。
+# 11.8G），在 Windows WDDM 下溢出到共享内存后训练速度塌方（0.7 s/it -> 8+ s/it）。
 # expandable_segments 让预留段随需伸缩，必须在 torch 首次 import 前设置。
 #
-# ⚠ 实测（本机 RTX 5060 Ti 8GB + torch 2.9.0+cu128）：
-# ① Windows 上 expandable_segments **不被支持**，只打一句 UserWarning 然后忽略；
-# ② 千万别再加 `max_split_size_mb:128` —— 2026-09-12 实测，加了以后同样的
-#    v4 @ imgsz800/batch2，reserved 从 8.33G 直接飙到 **15.6G**（物理显存的两倍），
+#  实测（本机 RTX 5060 Ti 8GB + torch 2.9.0+cu128）：
+# ① Windows 上 expandable_segments 不被支持，只打一句 UserWarning 然后忽略；
+# ② 千万别再加 `max_split_size_mb:128`，2026-09-12 实测，加了以后同样的
+#    v4 @ imgsz800/batch2，reserved 从 8.33G 直接飙到 15.6G（物理显存的两倍），
 #    吞吐从 ~1.7 img/s 掉到 ~0.8 img/s。原因是大块激活（>128MB）无法再切分，
 #    每次都得重新 cudaMalloc，碎片反而更严重。
-# → 结论：这条环境变量在 Windows 上别折腾，压显存只能靠 imgsz / batch。
+# -> 结论：这条环境变量在 Windows 上别折腾，压显存只能靠 imgsz / batch。
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 from ultralytics import YOLO  # noqa: E402
@@ -70,7 +41,7 @@ DATA_YAML = os.path.join(_HERE, "VisDrone.yaml")
 # --quick 时若没显式指定 --data，就自动用它，这样无需下载 1.5GB 的 VisDrone 也能验证链路。
 SMOKE_YAML = os.path.join(_HERE, "冒烟测试数据集", "smoke.yaml")
 
-# 输出根目录的默认值：**必须放在 OneDrive 之外**。
+# 输出根目录的默认值：必须放在 OneDrive 之外。
 # 本模型每 epoch 都会写 last.pt / best.pt（约 272MB），外加每 save_period 个 epoch
 # 一个 epochN.pt。放在 OneDrive 同步目录里会被反复上传，既拖慢磁盘/进程，又白烧带宽。
 # 可用环境变量 YOLO_RUNS_DIR 覆盖（换机器时改这一处即可）。
@@ -116,7 +87,7 @@ def parse_args():
     p.add_argument("--workers", type=int, default=8)
     p.add_argument("--name", default=None)
     p.add_argument("--project", default=DEFAULT_PROJECT,
-                   help="输出根目录。必须是绝对路径——ultralytics 的 get_save_dir() 对"
+                   help="输出根目录。必须是绝对路径，ultralytics 的 get_save_dir() 对"
                         "相对 project 会强行前置 'runs/<task>/'，导致路径多套一层。"
                         "默认放在 OneDrive 之外（每 epoch 都有 272MB checkpoint 落盘，"
                         "放同步盘里会被反复上传）。切勿用反斜杠结尾/未加引号的 Windows 路径，"
@@ -135,11 +106,7 @@ def parse_args():
 
 
 def apply_quick(args):
-    """--quick：把一切压到最小，只为了验证『代码能跑通』，不追求精度。
-
-    若用户没有显式指定 --data，则自动改用 make_smoke_data.py 生成的合成小数据集，
-    这样不必先下载 1.5GB 的 VisDrone 就能把整条链路跑通。
-    """
+    """--quick：把一切压到最小，只为了验证『代码能跑通』，不追求精度。"""
     using_smoke = False
     if args.data == DATA_YAML and os.path.exists(SMOKE_YAML):
         args.data = SMOKE_YAML
@@ -152,7 +119,7 @@ def apply_quick(args):
     args.workers = 0        # 冒烟测试用 0：避免 Windows 下多进程 dataloader 偶发卡死
     args.cache = "none"
 
-    # 有显卡就让冒烟测试也跑在显卡上 —— 否则"换到新电脑"这一步根本没验证到 CUDA/sm_120 是否正常。
+    # 有显卡就让冒烟测试也跑在显卡上，否则"换到新电脑"这一步根本没验证到 CUDA/sm_120 是否正常。
     cuda_ok = False
     try:
         import torch
@@ -171,7 +138,7 @@ def apply_quick(args):
 
     print("[train] QUICK 模式：%d epoch / imgsz %d / device %s / fraction %.3f"
           % (args.epochs, args.imgsz, args.device, args.fraction))
-    print("[train] 数据配置: %s%s" % (args.data, "   ← 合成冒烟数据集" if using_smoke else ""))
+    print("[train] 数据配置: %s%s" % (args.data, "   <- 合成冒烟数据集" if using_smoke else ""))
     print("[train] 目的只是验证链路是否跑通；真实精度请到 GPU 上用 VisDrone 跑完整配置。")
     if not using_smoke:
         print("[train] 提示：本目录若已有 `冒烟测试数据集/smoke.yaml`，quick 模式会自动使用它。")
@@ -179,15 +146,7 @@ def apply_quick(args):
 
 
 def probe_batch(model, imgsz):
-    """batch=-1 时自测安全批大小（替代 ultralytics AutoBatch）。
-
-    为什么不用 AutoBatch：Windows 的 WDDM 驱动允许显存不够时溢出到系统内存
-    （"共享 GPU 内存"），torch.cuda 报告的可用量会虚高，AutoBatch 据此挑出
-    的批大小实际训练时一边溢出一边变慢，甚至 profiling 阶段就 RuntimeError。
-    这里改成实测前向+反向的峰值显存，乘 1.3 安全系数（EMA/优化器/验证开销）
-    后仍不超过"当前空闲显存 - 0.8GB（上下文/桌面波动余量）"才采纳，从大到小
-    试到第一个能过的为止。
-    """
+    """batch=-1 时自测安全批大小（替代 ultralytics AutoBatch）。"""
     import gc
 
     import torch
@@ -211,16 +170,16 @@ def probe_batch(model, imgsz):
             torch.cuda.synchronize()
             peak = torch.cuda.max_memory_allocated() / 1024**3
             del x, out, loss
-            print("[batch]   batch %2d → 峰值 %.2f GB ×1.3 = %.2f GB" % (b, peak, peak * 1.3))
+            print("[batch]   batch %2d -> 峰值 %.2f GB ×1.3 = %.2f GB" % (b, peak, peak * 1.3))
             if peak * 1.3 <= budget:
                 print("[batch] 采纳 batch = %d" % b)
                 model.model.cpu()
                 torch.cuda.empty_cache()
                 return b
         except torch.cuda.OutOfMemoryError:
-            print("[batch]   batch %2d → OOM，跳过" % b)
+            print("[batch]   batch %2d -> OOM，跳过" % b)
         except Exception as e:
-            print("[batch]   batch %2d → 探测异常（%s: %s），跳过" % (b, type(e).__name__, e))
+            print("[batch]   batch %2d -> 探测异常（%s: %s），跳过" % (b, type(e).__name__, e))
     model.model.cpu()
     torch.cuda.empty_cache()
     print("[batch] 没有候选能通过预算，回退 batch = 1（建议降低 --imgsz）")
@@ -228,13 +187,7 @@ def probe_batch(model, imgsz):
 
 
 def resolve_device(args):
-    """按实际硬件决定训练设备，避免 `ValueError: Invalid CUDA 'device=0' requested`。
-
-    原脚本把 device 写死成 '0'，在没装 N 卡的机器上会直接崩。这里统一处理：
-      - 有 CUDA           → 用用户指定的卡（默认 0）
-      - 无 CUDA           → 自动回落 cpu（绝不会再因为 device 报错）
-      - 无 CUDA + 正式训练 → 额外提示：CPU 跑 VisDrone 不现实，建议去 GPU 平台
-    """
+    """按实际硬件决定训练设备，避免 `ValueError: Invalid CUDA 'device=0' requested`。"""
     import torch  # ultralytics 已依赖 torch，这里一定可用
 
     cuda_ok = torch.cuda.is_available()
@@ -255,12 +208,12 @@ def resolve_device(args):
             arch_list = torch.cuda.get_arch_list() if hasattr(torch.cuda, "get_arch_list") else []
             sm = "sm_%d%d" % (cap[0], cap[1])
             if arch_list and not any(a.startswith(sm) for a in arch_list):
-                print("[device] ⚠ torch 未编入 %s 的 kernel（RTX 50 系需 CUDA 12.8+ 的 torch）。" % sm)
+                print("[device]  torch 未编入 %s 的 kernel（RTX 50 系需 CUDA 12.8+ 的 torch）。" % sm)
                 print("[device]   先跑 `python 显卡检查.py` 确认，或重装 CUDA 版 torch 后再训练。")
         except Exception as e:
             print("[device] (查显卡信息失败: %s)" % e)
         if args.batch == -1:
-            print("[device] batch = -1 → 稍后用自研显存探测挑批大小")
+            print("[device] batch = -1 -> 稍后用自研显存探测挑批大小")
         return args
 
     if cuda_ok or want_cpu:
@@ -269,7 +222,7 @@ def resolve_device(args):
             args.workers = min(args.workers, 2)
         return args
 
-    # —— 以下：想用 CUDA 但本机没有 ——
+    # 以下：想用 CUDA 但本机没有
     print("=" * 62)
     print("[device] 本机未检测到可用的 NVIDIA GPU（torch.cuda.is_available() = False）")
     print("[device] device 已自动回落为 'cpu'。")
@@ -279,7 +232,7 @@ def resolve_device(args):
         return args
 
     print()
-    print("  ⚠ 正式训练（v1~v4）需要有 GPU 的机器。")
+    print("   正式训练（v1~v4）需要有 GPU 的机器。")
     print("     VisDrone2019-DET @ imgsz=1024 / 200 epoch，CPU 上预计要跑几十天，不现实。")
     print()
     print("  推荐做法（二选一）：")

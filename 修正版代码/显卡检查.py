@@ -1,25 +1,4 @@
-r"""
-显卡体检 —— 上机第一件事就跑这个
-
-为什么需要它：
-    RTX 50 系（Blackwell，GB20x）是 **sm_120** 计算能力。如果装到的 PyTorch 是
-    用较老的 CUDA 编的（cu118/cu121 之类），它的 kernel 列表里没有 sm_120，
-    运行时不会在安装阶段报错，而是在**第一次 GPU 运算时**才炸：
-
-        CUDA error: no kernel image is available for execution on the device
-
-    所以「torch.cuda.is_available() == True」并不能证明能训练，必须真的跑一次运算。
-
-这个脚本做四件事：
-    1. 打印 torch / CUDA / 显卡信息
-    2. 判断当前 torch 是否编进了你这张卡的 compute capability
-    3. 在 GPU 上真的做一次 forward + backward（含 conv / BN / grid_sample / 池化）
-    4. 如果不行，直接给出对应的修复命令
-
-用法：
-    python 显卡检查.py
-    python 显卡检查.py --full      # 额外用真实模型跑一次前向+反向（更彻底，需先打过补丁）
-"""
+"""显卡体检，上机第一件事就跑这个"""
 import argparse
 import sys
 
@@ -86,7 +65,7 @@ def check_basic():
         ok = False
         print(f"  [FAIL] torch 里没有编进 {', '.join(missing)} 的 kernel！")
         print()
-        print("  RTX 50 系（含 5060 Ti）是 Blackwell sm_120，需要 **CUDA 12.8 及以上**的 torch 轮子。")
+        print("  RTX 50 系（含 5060 Ti）是 Blackwell sm_120，需要 CUDA 12.8 及以上的 torch 轮子。")
         print("  修复（二选一，装完要重启 Python 进程）：")
         print("    pip uninstall -y torch torchvision")
         print("    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128")
@@ -141,17 +120,17 @@ def check_kernels(torch):
         resv = torch.cuda.max_memory_reserved() / 1024 ** 2
         print(f"  峰值显存占用      : 已分配 {alloc:.1f} MB / 预留 {resv:.1f} MB")
         line()
-        print("  [PASS] GPU kernel 全部正常执行 —— 这张卡可以拿来训练")
+        print("  [PASS] GPU kernel 全部正常执行，这张卡可以拿来训练")
         return True
     except RuntimeError as e:
         msg = str(e)
         print(f"  [FAIL] {msg[:400]}")
         if "no kernel image" in msg:
             print()
-            print("  → 这就是 sm_120 没被编译进去的典型报错。按第 2 步给的命令重装 torch。")
+            print("  -> 这就是 sm_120 没被编译进去的典型报错。按第 2 步给的命令重装 torch。")
         elif "out of memory" in msg.lower():
             print()
-            print("  → 显存不足。这不影响卡的可用性，只是别用这么大的 batch / imgsz。")
+            print("  -> 显存不足。这不影响卡的可用性，只是别用这么大的 batch / imgsz。")
         return False
     except Exception as e:
         print(f"  [FAIL] {type(e).__name__}: {e}")
@@ -216,7 +195,7 @@ def main():
     if k_ok and ok:
         print("结论：显卡可用，去跑  python train_v8.py --variant v4 --quick  验证一遍链路。")
         sys.exit(0)
-    print("结论：显卡**当前不可用**，按上面的提示修好再继续。")
+    print("结论：显卡当前不可用，按上面的提示修好再继续。")
     sys.exit(1)
 
 

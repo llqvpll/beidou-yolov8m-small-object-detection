@@ -1,8 +1,4 @@
-"""人群密度监测与聚集预警的单元测试。
-
-这里刻意把「不给标定就不出密度」当成正面行为来测——
-宁可返回 None，也不能拍脑袋编一个密度出来。
-"""
+"""人群密度监测与聚集预警的单元测试。"""
 import numpy as np
 import pytest
 
@@ -70,7 +66,7 @@ def test_people_weight_invalid_falls_back_to_one():
 
 
 def test_uncalibrated_gives_no_density():
-    """没给面积 → density/level 都是 None，但人数和占比照常给。"""
+    """没给面积 -> density/level 都是 None，但人数和占比照常给。"""
     boxes = [_box(0, 0, 10, 10, CLS_PEDESTRIAN)] * 10
     r = analyze(boxes, 100, 100)
     assert r["calibrated"] is False
@@ -83,7 +79,7 @@ def test_uncalibrated_gives_no_density():
 
 
 def test_area_m2_calibration():
-    """10 人 / 100 m² = 0.1 人/m² → 正常。"""
+    """10 人 / 100 m² = 0.1 人/m² -> 正常。"""
     boxes = [_box(0, 0, 10, 10, CLS_PEDESTRIAN)] * 10
     r = analyze(boxes, 100, 100, area_m2=100.0)
     assert r["calibrated"] is True
@@ -94,7 +90,7 @@ def test_area_m2_calibration():
 
 
 def test_meters_per_px_calibration():
-    """100×100 px、1 px = 0.1 m → 画面 10×10 = 100 m²。"""
+    """100×100 px、1 px = 0.1 m -> 画面 10×10 = 100 m²。"""
     boxes = [_box(0, 0, 10, 10, CLS_PEDESTRIAN)] * 10
     r = analyze(boxes, 100, 100, meters_per_px=0.1)
     assert r["area_m2"] == pytest.approx(100.0, abs=1e-2)
@@ -121,7 +117,7 @@ def test_occupancy_ratio_is_scale_invariant():
     """占比只跟框面积有关，跟画面分辨率无关。"""
     boxes = [_box(0, 0, 50, 50, CLS_PEDESTRIAN)] * 4   # 4 × 2500 = 10000 px²
     a = analyze(boxes, 200, 200)      # 10000 / 40000 = 0.25
-    b = analyze(boxes, 400, 400)      # 框不变，画面变大 → 占比变小
+    b = analyze(boxes, 400, 400)      # 框不变，画面变大 -> 占比变小
     assert a["occupancy_ratio"] == pytest.approx(0.25, abs=1e-3)
     assert b["occupancy_ratio"] == pytest.approx(10000 / 160000, abs=1e-3)
 
@@ -159,7 +155,7 @@ def test_series_empty():
 
 def test_series_peak_and_alert_ratio():
     s = FrameSeries(max_points=300)
-    # 10 帧：3 帧正常、2 帧关注、3 帧警戒、2 帧危险 → 预警 5/10
+    # 10 帧：3 帧正常、2 帧关注、3 帧警戒、2 帧危险 -> 预警 5/10
     plan = [
         (5, 0.5, "normal"), (5, 0.5, "normal"), (5, 0.5, "normal"),
         (10, 1.5, "watch"), (10, 1.5, "watch"),
@@ -180,7 +176,7 @@ def test_series_peak_and_alert_ratio():
 
 
 def test_series_peak_level_is_highest_not_last():
-    """峰值等级取历史最高，不是最后一帧——最后一帧人散了也不能把预警抹掉。"""
+    """峰值等级取历史最高，不是最后一帧，最后一帧人散了也不能把预警抹掉。"""
     s = FrameSeries()
     s.add(40, 6.0, level_of(6.0))
     s.add(2, 0.2, level_of(0.2))

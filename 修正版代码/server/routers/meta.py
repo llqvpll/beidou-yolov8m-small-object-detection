@@ -47,10 +47,7 @@ def beidou(beidou: BeidouService = Depends(get_beidou)) -> BeidouInfo:
 
 @router.post("/beidou/reload", response_model=BeidouInfo, summary="重新扫描定位源（插上模块后无需重启）")
 def beidou_reload(beidou: BeidouService = Depends(get_beidou)) -> BeidouInfo:
-    """重新挑一次定位源：串口插拔、回放文件替换后用它，不必重启后端。
-
-    只重新扫描设备，不重读 ``.env``（配置是进程启动时的快照）。
-    """
+    """重新挑一次定位源：串口插拔、回放文件替换后用它，不必重启后端。"""
     return beidou.reload()
 
 
@@ -72,11 +69,7 @@ def switch_model(
     req: SwitchRequest,
     registry: ModelRegistry = Depends(get_registry),
 ) -> dict:
-    """在已运行的后端内切换权重，返回切换后的模型信息。
-
-    仅接受 ``GET /models`` 候选列表中的路径，避免任意路径注入。
-    失败（含回退失败）以 400 返回，原模型尽量保持可用。
-    """
+    """在已运行的后端内切换权重，返回切换后的模型信息。"""
     result = registry.switch_model(req.weight)
     if not result.get("ok"):
         raise HTTPException(

@@ -1,21 +1,4 @@
-"""生成一个极小的合成数据集，仅用于"冒烟测试"——验证训练链路能否跑通。
-
-为什么需要它：
-    完整的 VisDrone2019-DET 约 1.5GB，下载/解压都麻烦。而冒烟测试的目的只是确认
-    「自定义模块 → 建模 → 前向 → 反向 → 验证」这条链路是通的，不需要真实数据。
-    所以这里生成几十张 640x640 的随机图 + 对应的 YOLO 格式标签，
-    类别名与 VisDrone 完全一致（10 类），保证模型结构（Detect nc=10）与正式实验一致。
-
-产出：
-    冒烟测试数据集/
-      ├── images/{train,val}/*.jpg
-      ├── labels/{train,val}/*.txt
-      └── smoke.yaml
-
-用法：
-    python make_smoke_data.py            # 默认 24 训练 / 8 验证
-    python make_smoke_data.py --train 40 --val 10
-"""
+"""生成一个极小的合成数据集，仅用于"冒烟测试"，验证训练链路能否跑通。"""
 from __future__ import annotations
 
 import argparse

@@ -1,29 +1,4 @@
-"""北斗短报文编码：把一条聚集预警压进北斗短报文的长度约束里。
-
-背景（数字全部来自《新时代的中国北斗》白皮书，2022-11）
---------------------------------------------------------
-* **区域短报文**（3 颗 GEO，中国及周边）：单次最长 **14000 bit = 1000 个汉字**
-* **全球短报文**（14 颗 MEO）：单次最长 **560 bit = 40 个汉字**
-
-1 个汉字按 2 字节计（GB2312/GBK 常见口径），所以 14000 bit = 1750 字节 ≈ 1000
-汉字。本模块统一按**字节**预算，因为字节才是链路上真正的约束；汉字数只是对外的
-通俗说法。
-
-为什么这件事有技术含量
-----------------------
-预警信息要包含：什么级别、在哪里、多少人、多挤、什么时候。用自然语言写，一句话
-七八十个字符很正常 —— **全球短报文只有 40 个汉字，写不下**。所以必须设计一套紧凑
-编码，并且这个编码要满足：
-
-1. **可解析**：接收端能无歧义地还原出各字段
-2. **自校验**：短报文链路会丢字符、会粘连，必须能识别出坏包而不是解出一堆垃圾
-3. **可降级**：超长时按**确定的优先级**砍字段，而不是随便截断
-4. **不撒谎**：降级后必须标出来"这条是压缩过的"，并从报文本身能看出来
-
-本模块只做**编码与解码**，不假定任何硬件。接上模块后把 :func:`encode` 的结果
-交给发送侧即可；没有模块时，界面照样可以把编码结果显示出来，说明"如果接入短报文
-模块，发出去的就是这一串"。
-"""
+"""北斗短报文编码：把一条聚集预警压进北斗短报文的长度约束里。"""
 
 from __future__ import annotations
 
@@ -41,7 +16,7 @@ GLOBAL_BYTES = 70
 REGION_CHARS = 1000
 GLOBAL_CHARS = 40
 
-# 协议版本。写进报文首段，接收端据此选解析器 —— 将来改字段不必换协议名。
+# 协议版本。写进报文首段，接收端据此选解析器，将来改字段不必换协议名。
 PROTO = "B1"
 
 # 最高一级只发"危险"，用于全球短报文的极限裁剪
@@ -54,12 +29,7 @@ class MessageTooLong(ValueError):
 
 @dataclass
 class Alert:
-    """一条待发送的聚集预警。
-
-    字段全部可空 —— 与系统其它部分一致：**不知道就是 None，编码时如实体现**，
-    不要填 0 也不要填默认值。一个"人数 0"的报文会被接收端当成"现场没人"，
-    而真相是"这次没测到人数"。
-    """
+    """一条待发送的聚集预警。"""
 
     level: str                       # normal | watch | warn | danger
     lon: float | None = None
@@ -74,11 +44,7 @@ class Alert:
 # ---------------------------------------------------------------- 校验
 
 def crc16(data: bytes) -> int:
-    """CRC-16/CCITT-FALSE。
-
-    选它是因为：短报文载荷短（≤1750 字节），查表法和逐位法性能差不多，而逐位法
-    不需要在嵌入式接收端存表 —— 接收端很可能是 MCU。
-    """
+    """CRC-16/CCITT-FALSE。"""
     crc = 0xFFFF
     for b in data:
         crc ^= b << 8
@@ -88,14 +54,14 @@ def crc16(data: bytes) -> int:
 
 
 def _fmt_coord(v: float | None, neg: str, pos: str, digits: int) -> str:
-    """经纬度 → 定长字符串。**未知给 ``-`` 而不是 '0.000000'。**"""
+    """经纬度 -> 定长字符串。未知给 ``-`` 而不是 '0.000000'。"""
     if v is None:
         return "-"
     return f"{v:.{digits}f}"
 
 
 def _int_or(v, default: str = "-") -> str:
-    """None → ``-``。**0 是合法值，不能被吞掉。**"""
+    """None -> ``-``。**0 是合法值，不能被吞掉。**"""
     if v is None:
         return default
     try:
@@ -105,15 +71,12 @@ def _int_or(v, default: str = "-") -> str:
 
 
 def _build_body(a: Alert, *, compact: bool) -> str:
-    """按模式拼主体（不含 CRC）。
-
-    ``compact`` = 全球短报文模式：丢掉点位名、密度保留 1 位、时间只留时分秒。
-    """
+    """按模式拼主体（不含 CRC）。"""
     parts = [PROTO, a.level]
 
     if compact:
         # 经纬度 4 位小数 ≈ 11 m 量级，与单点定位精度（9 m）匹配。
-        # 再写更多位是虚假精度 —— 基准点本身就没那么准。
+        # 再写更多位是虚假精度，基准点本身就没那么准。
         parts.append(f"{_fmt_coord(a.lon, 'W', 'E', 4)},{_fmt_coord(a.lat, 'S', 'N', 4)}")
         parts.append(_int_or(a.count))
         parts.append(f"{a.density:.1f}" if a.density is not None else "-")
@@ -153,15 +116,7 @@ class Encoded:
 
 
 def encode(a: Alert, *, channel: str = "region") -> Encoded:
-    """把预警编码为短报文字符串。
-
-    :param channel: ``region``（14000 bit）或 ``global``（560 bit）。
-
-    超长时**自动降级**：区域档先裁点位名，全球档只保留最关键的字段。
-    降级是确定的、可预期的，并且结果里 ``dropped`` 会列清楚丢了什么。
-    极端情况下仍塞不进 → 抛 :class:`MessageTooLong`，**绝不静默截断**：
-    截断后的报文可能把"经度"截成另一个合法数字，接收端无法察觉。
-    """
+    """把预警编码为短报文字符串。"""
     if channel not in ("region", "global"):
         raise ValueError(f"未知短报文通道：{channel!r}（可选 region / global）")
     if a.level not in LEVEL_ZH:
@@ -217,11 +172,7 @@ class Decoded:
 
 
 def decode(text: str) -> Decoded:
-    """解析一条短报文。
-
-    **CRC 不通过不抛异常**，而是把 ``crc_ok=False`` 返回出去 —— 短报文链路上
-    丢字符是常态，接收端需要"能解析但标记为可疑"，而不是直接崩掉整个接收流程。
-    """
+    """解析一条短报文。"""
     s = (text or "").strip()
     if "*" in s:
         body, _, crc_s = s.rpartition("*")

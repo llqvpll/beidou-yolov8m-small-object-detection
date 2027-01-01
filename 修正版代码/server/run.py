@@ -1,16 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""后端启动器（对标原 web/start_web.py，但面向 FastAPI）。
-
-职责：
-  1) 把自定义模块注册进 ultralytics（通过子进程跑 install_custom_modules.py，
-     避免在已导入 ultralytics 的本进程里打补丁导致不生效）；
-  2) 启动 uvicorn（自动预热模型 / 进入演示模式）。
-
-用法：
-    python server/run.py                 # 默认 8000
-    APP_PORT=8080 python server/run.py   # 自定义端口
-"""
+"""后端启动器（对标原 web/start_web.py，但面向 FastAPI）。"""
 import subprocess
 import sys
 from pathlib import Path

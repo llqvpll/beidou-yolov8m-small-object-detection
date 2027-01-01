@@ -1,8 +1,4 @@
-"""类型安全的配置（pydantic-settings）。
-
-所有配置项均通过环境变量注入，前缀 ``APP_``，例如 ``APP_PORT=8080``。
-未设置时回退到合理默认值；缺失**必填项**会在启动时立即报错（fail-fast）。
-"""
+"""类型安全的配置（pydantic-settings）。"""
 from __future__ import annotations
 
 import re
@@ -47,7 +43,7 @@ class Settings(BaseSettings):
 
     # ---- 北斗 / GNSS 定位 ----
     # 定位源：auto | serial | file | mock
-    #   auto   先试串口，再试回放文件；都没有则进入 unavailable（**不静默编假坐标**）
+    #   auto   先试串口，再试回放文件；都没有则进入 unavailable（不静默编假坐标）
     #   serial 串口直读北斗/GNSS 模块的 NMEA 0183
     #   file   回放 NMEA 日志（没有硬件时做演示、或复现问题用）
     #   mock   显式使用模拟坐标（界面上会明确标成"模拟"）
@@ -72,11 +68,11 @@ class Settings(BaseSettings):
     BEIDOU_SATELLITES: int = 12
 
     # 已废弃：真实与否改由定位源自动判定（serial/file + 有效定位解 = real）。
-    # 保留字段只为兼容旧 .env，设为 True 也**不会**被采纳，启动时会打一条警告。
+    # 保留字段只为兼容旧 .env，设为 True 也不会被采纳，启动时会打一条警告。
     BEIDOU_REAL: bool = False
 
-    # ---- 像素 → 地面距离（目标地理坐标换算）----
-    # 地面采样距离 GSD（米/像素）。0 = 未标定，此时**不产出目标地理坐标**。
+    # ---- 像素 -> 地面距离（目标地理坐标换算）----
+    # 地面采样距离 GSD（米/像素）。0 = 未标定，此时不产出目标地理坐标。
     # 正解应由 飞行高度 × 像元角，或用地面控制点 标定得到。
     GEO_GSD_M_PER_PX: float = 0.0
     # 未标定时用于"示意"的 GSD。仅当 GEO_ALLOW_ESTIMATE=True 时生效，
@@ -148,14 +144,14 @@ class Settings(BaseSettings):
     METRICS_ENABLED: bool = True        # 是否暴露训练指标接口
     METRICS_COMPARE_GLOB: str = "对比_*.txt"   # 对比汇总文件名（相对 run 目录的上一级）
 
-    # 项目内「重绘图」目录。有内容时**优先**展示这里的图，为空才回落到 run 目录里的训练原图。
+    # 项目内「重绘图」目录。有内容时优先展示这里的图，为空才回落到 run 目录里的训练原图。
     #
     # 为什么需要这一层：run 目录里的 results.png / PR 曲线 / 混淆矩阵是 ultralytics
-    # 在**训练结束时**画的，与页面 KPI 不是同一次测量 —— KPI 取「mAP50 峰值」那一轮，
+    # 在训练结束时画的，与页面 KPI 不是同一次测量，KPI 取「mAP50 峰值」那一轮，
     # 而 best.pt 是按 fitness（0.1*mAP50 + 0.9*mAP50-95）选的另一轮。两者同屏出现
     # 会显示成 44.6% 与 44.2%，看着像数据是拼凑的。这里放的是：
-    #   - 由 MATLAB 从**当前 run 的 results.csv** 重绘的收敛曲线（与页面曲线同源）；
-    #   - 用**当前权重**重跑一次验证生成的 PR/F1/P/R 曲线与混淆矩阵。
+    #   - 由 MATLAB 从当前 run 的 results.csv 重绘的收敛曲线（与页面曲线同源）；
+    #   - 用当前权重重跑一次验证生成的 PR/F1/P/R 曲线与混淆矩阵。
     FIGURES_DIR: str = str(ROOT / "figures")
 
     @staticmethod
@@ -198,14 +194,7 @@ class Settings(BaseSettings):
 
     @property
     def geo_gsd(self) -> tuple[float, bool, bool]:
-        """像素→地面的换算基准，返回 ``(米/像素, 是否已标定, 是否为估算值)``。
-
-        这是**唯一**的换算来源：后端 ``geo_map`` 与前端 ENU 散布都用它，
-        避免两边各写一个常数（历史上后端约 2.94 m/px、前端写死 0.021 m/px，
-        同一张图上相差约 140 倍，表格里两列数字互相矛盾）。
-
-        未标定且不允许估算时返回 ``(0, False, False)`` —— 调用方应据此拒绝出坐标。
-        """
+        """像素->地面的换算基准，返回 ``(米/像素, 是否已标定, 是否为估算值)``。"""
         if self.GEO_GSD_M_PER_PX and self.GEO_GSD_M_PER_PX > 0:
             return float(self.GEO_GSD_M_PER_PX), True, False
         if self.GEO_ALLOW_ESTIMATE and self.GEO_ESTIMATE_GSD > 0:

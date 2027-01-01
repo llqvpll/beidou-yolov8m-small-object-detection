@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark light">
-<meta name="description" content="北斗 · 改进 YOLOv8m 小目标识别辅助系统 —— 检测工作台">
+<meta name="description" content="北斗 · 改进 YOLOv8m 小目标识别辅助系统，检测工作台">
 <title>北斗 · 改进 YOLOv8m 小目标识别辅助系统</title>
 <link rel="stylesheet" href="assets/css/app.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='3.4' fill='%234d9eff'/%3E%3Cellipse cx='12' cy='12' rx='10' ry='4.2' fill='none' stroke='%238b7cff' stroke-width='1.3' transform='rotate(-30 12 12)'/%3E%3C/svg%3E">
@@ -487,7 +487,7 @@
       <!-- ========== 3. 分析（全系统分析汇总） ========== -->
       <!--
         这个视图的定位是**汇总**：系统各处算出来的东西都收在这里，一处看全。
-        每段都标了数据来源，因为它们的口径完全不同 —— 混在一起会让人拿
+        每段都标了数据来源，因为它们的口径完全不同，混在一起会让人拿
         "本次会话的 12 个目标"去跟"训练的 mAP50"对比，那是对不上的。
       -->
       <section class="view" id="view-analytics">
@@ -535,7 +535,7 @@
 
             <div class="an-card span-5">
               <div class="hd"><h3>置信度分布</h3><div class="sp"></div>
-                <span class="tag">0.05 → 1.00</span></div>
+                <span class="tag">0.05 -> 1.00</span></div>
               <div class="bd"><div id="ch-confhist"></div></div>
             </div>
 
@@ -701,7 +701,7 @@
             <p class="fld-hint" id="geo-msg" style="padding:0 16px 12px;margin:0"></p>
 
             <!-- ============ 存储卡日志回放（离线路线）============
-                 模块接单片机 → MCU 把 NMEA + 时间写进存储卡 → 事后把日志和视频一起导入。
+                 模块接单片机 -> MCU 把 NMEA + 时间写进存储卡 -> 事后把日志和视频一起导入。
                  这一块是这条路线的主入口，不是"串口实时读数"的附属功能。 -->
             <div class="sec" style="border-bottom:1px solid var(--line)">
               <div class="sec-hd"><span class="t">存储卡日志回放</span><div class="sp"></div>
@@ -931,7 +931,7 @@
           <div class="set-card">
             <div class="hd">
               <h3>训练成果</h3>
-              <p>已移到「分析」视图 —— 设置页只放偏好项，训练指标属于分析结果。</p>
+              <p>已移到「分析」视图，设置页只放偏好项，训练指标属于分析结果。</p>
             </div>
             <div class="bd">
               <button class="btn btn-sm" id="btn-goto-train"><svg><use href="#i-chart"/></svg>前往分析 · 模型与训练</button>

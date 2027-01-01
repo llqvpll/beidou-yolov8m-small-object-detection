@@ -1,11 +1,4 @@
-"""推理服务：图像检测、内置切片推理（小目标友好）、视频批量检测。
-
-设计要点（对标 roboflow/inference 的 infer→preprocess→predict→postprocess）：
-  - 同步的 torch 推理放在线程池里跑（``asyncio.to_thread``），不阻塞事件循环；
-  - 用信号量 ``INFERENCE_CONCURRENCY`` 串行化 GPU 推理，避免显存被打满；
-  - 双模式：未加载模型时返回 ``mode=demo`` 的优雅降级结果，接口契约不变；
-  - 切片推理自带实现（零依赖），并可选回退到 sahi。
-"""
+"""推理服务：图像检测、内置切片推理（小目标友好）、视频批量检测。"""
 from __future__ import annotations
 
 import asyncio
@@ -55,11 +48,7 @@ class InferenceService:
         area_m2: float | None = None,
         meters_per_px: float | None = None,
     ) -> dict:
-        """图像检测。
-
-        :param area_m2: 画面实际覆盖面积（m²），用于把人数换算成密度
-        :param meters_per_px: 比例尺（米/像素），与 area_m2 二选一
-        """
+        """图像检测。"""
         # demo 模式：优雅降级
         if not self.registry.is_real():
             if strict:
@@ -167,10 +156,7 @@ class InferenceService:
 
     # ----------------------------- 内置切片推理 ----------------------------- #
     def _predict_slice(self, model, img, conf, iou, imgsz):
-        """把大图切成重叠小块分别检测再合并（NMS）。零依赖，专为小目标设计。
-
-        切片坐标天然对应原图，可进一步与北斗定位联动（见参考清单 A 方向）。
-        """
+        """把大图切成重叠小块分别检测再合并（NMS）。零依赖，专为小目标设计。"""
         import numpy as np
 
         h, w = img.shape[:2]
@@ -277,23 +263,7 @@ class InferenceService:
         area_m2: float | None = None,
         meters_per_px: float | None = None,
     ) -> dict:
-        """逐帧检测并写出标注视频。
-
-        :param area_m2: 画面实际覆盖面积（m²），用于逐帧人群密度换算
-        :param meters_per_px: 比例尺（米/像素），与 area_m2 二选一
-
-
-        与早期实现的根本区别：**读写路径全由自己控制**，不再把 ultralytics 的
-        ``save=True`` 交给它。原因有两个，都是踩过的坑：
-
-        1. ``save_dir`` 指向输入文件所在目录时，ultralytics 见目录已存在会**自增**
-           成 ``<job_id>-2/``，于是任务目录里只剩上传的原片，glob 一抓就把它当结果
-           返回 —— 表现为"结果视频和输入字节数一模一样"，静默且难查。
-        2. 结果文件名必须与上传件（``input.<ext>``）**不同名**，否则同目录覆盖风险。
-
-        编码器也不轻信：``VideoWriter.isOpened()`` 返回 True 并不代表真能写，
-        所以先探测、写完再回读校验（见 :func:`_probe_codec` / :func:`_count_frames`）。
-        """
+        """逐帧检测并写出标注视频。"""
         if not self.registry.is_real():
             raise ModelNotReadyError("演示模式不支持视频推理")
 
@@ -373,15 +343,14 @@ class InferenceService:
         series = FrameSeries(max_points=self.settings.CROWD_CURVE_POINTS) if crowd_on else None
 
         # ---- 编码器与输出路径 ----
-        # 坑：``avc1``（libopenh264 分支）在 Windows 上**打不开含非 ASCII 字符的路径**，
+        # 坑：``avc1``（libopenh264 分支）在 Windows 上打不开含非 ASCII 字符的路径，
         # ``isOpened()`` 直接 False；而 mp4v/XVID 走另一条 FFmpeg 分支，中文路径正常。
-        # 本项目目录名常带中文（``新建文件夹``），于是 avc1 会被静默降级成 mp4v ——
-        # 结果是 FMP4，浏览器 <video> 播不了。
+        # 本项目目录名常带中文（``新建文件夹``），于是 avc1 会被静默降级成 mp4v，# 结果是 FMP4，浏览器 <video> 播不了。
         #
-        # 修法：目标路径含非 ASCII 时，先写到**全 ASCII 临时路径**（目录名与文件名都要
+        # 修法：目标路径含非 ASCII 时，先写到全 ASCII 临时路径（目录名与文件名都要
         # ASCII），校验通过后再搬到最终位置。
         # 注意文件名也必须 ASCII：OpenCV 在 Windows 上把路径按 ANSI 处理，
-        # 中文文件名会被"乱码化"落盘 —— 此时 ``Path.exists()`` 为 False，
+        # 中文文件名会被"乱码化"落盘，此时 ``Path.exists()`` 为 False，
         # 而 cv2 自己却能读到（读写两侧同样乱码），极易误判成"写出失败"。
         write_path = out_path
         if not str(out_path).isascii():
@@ -497,18 +466,13 @@ _VIDEO_CODECS: tuple[tuple[str, str], ...] = (
     ("XVID", ".avi"),
 )
 
-# 结果文件前缀。**绝不能与上传件同名**（上传件固定叫 ``input.<ext>``），
+# 结果文件前缀。绝不能与上传件同名（上传件固定叫 ``input.<ext>``），
 # 否则会出现"glob 抓回原片当结果"的静默错误。
 _VIDEO_STEM = "result"
 
 
 def _ascii_slug(raw: str, limit: int = 32) -> str:
-    """把任意字符串压成 ASCII 文件名片段（只留字母数字与 ``-``/``_``）。
-
-    结果文件名必须保持 ASCII：OpenCV 在 Windows 上按 ANSI 处理路径，
-    含中文的文件名会被"乱码化"落盘，导致 ``Path.exists()`` 找不到文件
-    （而 cv2 自己还能读到），排查起来非常费劲。
-    """
+    """把任意字符串压成 ASCII 文件名片段（只留字母数字与 ``-``/``_``）。"""
     import uuid
 
     keep = [c for c in (raw or "") if c.isascii() and (c.isalnum() or c in "-_")]
@@ -526,14 +490,7 @@ def _unlink_quiet(path: Path) -> None:
 
 @lru_cache(maxsize=1)
 def _ascii_tmp_dir() -> Path:
-    """返回一个**纯 ASCII 路径**的可写临时目录。
-
-    为什么需要它：``avc1`` 在 Windows 上打不开含非 ASCII 字符的输出路径
-    （``isOpened()`` 直接 False），而本项目目录名常带中文。所以含中文的
-    目标路径要"先写 ASCII 临时目录，再搬过去"。
-
-    候选依次尝试；若系统 TEMP 本身含中文（例如用户名是中文），退到盘根目录。
-    """
+    """返回一个纯 ASCII 路径的可写临时目录。"""
     import os
     import tempfile
 
@@ -556,16 +513,7 @@ def _ascii_tmp_dir() -> Path:
 
 @lru_cache(maxsize=8)
 def _probe_codec(fourcc: str, suffix: str) -> bool:
-    """试写一个极小的合成视频并回读，确认编码器**真的**可用。
-
-    ``VideoWriter.isOpened()`` 返回 True 并不可信：OpenH264 缺失时它会写出
-    1KB 级别的坏文件（编码器"假成功"）。只有回读帧数 > 0 才算通过。
-
-    探测必须写在**纯 ASCII 路径**下，与真实写出的路径类别保持一致 ——
-    否则会出现"探测通过、实际打开失败"这种自相矛盾的降级（``avc1`` 就是如此）。
-
-    探测代价约几十毫秒，结果按 (fourcc, suffix) 在进程内缓存，每个任务不会重复探测。
-    """
+    """试写一个极小的合成视频并回读，确认编码器真的可用。"""
     import shutil
     import tempfile
 
@@ -597,10 +545,7 @@ def _probe_codec(fourcc: str, suffix: str) -> bool:
 
 
 def _count_frames(path: Path) -> int:
-    """回读视频，统计**真实可解码**帧数。
-
-    这是判断"编码器是否真的写出了可播文件"的唯一可信判据。
-    """
+    """回读视频，统计真实可解码帧数。"""
     import cv2
 
     cap = cv2.VideoCapture(str(path))
@@ -619,12 +564,7 @@ def _count_frames(path: Path) -> int:
 
 
 def _read_fourcc(path: Path) -> str:
-    """读出视频文件**实际**使用的 fourcc。
-
-    为什么不直接相信请求的 fourcc：OpenCV 遇到不认识的 fourcc 会**静默替换**成
-    默认编码器（例如 ``ZZZZ`` → mp4v），此时 ``isOpened()`` 仍为 True、文件也正常，
-    但对外汇报的编码器名就是假的。所以只报回读出来的真实值。
-    """
+    """读出视频文件实际使用的 fourcc。"""
     import cv2
 
     cap = cv2.VideoCapture(str(path))
@@ -639,14 +579,7 @@ def _read_fourcc(path: Path) -> str:
 
 @lru_cache(maxsize=8)
 def _codec_order(pref: str) -> tuple[tuple[str, str], ...]:
-    """编码器尝试顺序：配置指定项优先，其余按 ``_VIDEO_CODECS`` 顺延。
-
-    只保留探测通过者；若全部不通过，仍返回最后一个候选（让主流程报出真实错误，
-    而不是在这里静默失败）。
-
-    ``pref`` 不在候选表里时会被**忽略并告警**，而不是插到最前 —— 因为 OpenCV 对
-    未知 fourcc 会静默换成别的编码器，那样我们就会对外汇报一个根本没生效的名字。
-    """
+    """编码器尝试顺序：配置指定项优先，其余按 ``_VIDEO_CODECS`` 顺延。"""
     cands: list[tuple[str, str]] = list(_VIDEO_CODECS)
     pref = (pref or "").strip()
     if pref:

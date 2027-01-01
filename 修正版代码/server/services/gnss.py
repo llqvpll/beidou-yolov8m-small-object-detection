@@ -1,30 +1,4 @@
-"""可插拔的北斗/GNSS 定位源。
-
-三种来源，同一套下游
---------------------
-======================  ==========================================================
-来源                    说明
-======================  ==========================================================
-``serial``              串口直读北斗/GNSS 模块（NMEA 0183）。pyserial 为**可选依赖**。
-``file``                回放 NMEA 日志。没有硬件时做演示、或复现现场问题。
-``mock``                程序生成 NMEA 语句（带正确校验和）再喂给同一个解析器。
-======================  ==========================================================
-
-设计上的两个硬要求
-------------------
-1. **模拟数据也走真实解析链路**。``mock`` 不是"绕过解析器直接塞一个对象"，
-   而是生成 NMEA 文本再交给 :mod:`server.services.nmea`。
-   否则模拟路径和真实路径是两段代码，真实路径坏了也测不出来。
-2. **拿不到定位就如实说"没有"**。绝不回退到一组写死的坐标 ——
-   那会让"模块没插好"和"定位正常"在接口上长得一模一样，
-   是最危险的一类静默错误（本项目已经在权重和视频上栽过两次同样的坑）。
-
-健康度可观测
-------------
-串口接错线、波特率不匹配、模块未定位，现象都是"没有数据"，但原因完全不同。
-因此这里持续统计 ``bytes_read`` / ``lines_read`` / ``sentences`` / ``checksum_errors``，
-并据此给出**可执行**的提示，例如"收到了字节但一条语句都解析不出，多半是波特率不对"。
-"""
+"""可插拔的北斗/GNSS 定位源。"""
 from __future__ import annotations
 
 import logging
@@ -166,12 +140,7 @@ class SerialSource(GnssSource):
 # --------------------------------------------------------------------- 回放
 
 class FileSource(GnssSource):
-    """回放 NMEA 日志（支持 MCU 写卡的"时间戳 + 语句"格式）。
-
-    切成历元块，块内逐句吐出、块间按间隔等待，这样时间关系跟现场一致，
-    而不是把几万行一口气灌进去。历元间隔优先取自日志里的**真实时间戳**，
-    没有时间戳时才用 ``epoch_s`` 默认值。
-    """
+    """回放 NMEA 日志（支持 MCU 写卡的"时间戳 + 语句"格式）。"""
 
     name = "file"
 
@@ -202,19 +171,7 @@ class FileSource(GnssSource):
         self.detail = f"{self.path.name} · {sum(len(c) for c in self.chunks)} 句"
 
     def _split(self, text: str) -> list[list[str]]:
-        """切成历元块，**只保留纯 NMEA 部分**（剥掉时间戳）。
-
-        两个关键点：
-
-        1. 必须用 :func:`parse_stamped_line` 先剥时间戳。MCU 写出来的日志是
-           ``2026-09-17T12:00:00Z,$GNGGA,...``，直接丢给 ``parse_line`` 会因为
-           行首不是 ``$`` 而**整行丢弃** —— 表现为"文件明明有内容却一句都读不到"。
-        2. 切历元按 **GGA 或 RMC 第二次出现**。不能"遇到 RMC 就切"（各模块语句
-           顺序不同，会把一个历元切成两块），也不能对 GSV 用重复即切（一个历元本来就有多句）。
-
-        同时从时间戳里估出**真实历元间隔**，让回放速度与现场一致 ——
-        固定按 1 秒一个历元，遇到 10 Hz 的日志会慢十倍。
-        """
+        """切成历元块，只保留纯 NMEA 部分（剥掉时间戳）。"""
         chunks: list[list[str]] = []
         cur: list[str] = []
         seen: set[str] = set()
@@ -252,17 +209,14 @@ class FileSource(GnssSource):
         return chunks
 
     def readline(self, timeout: float) -> str | None:
-        """块内逐句立即返回，块间按 ``epoch_s / speed`` 等待；无数据可给时返回 None。
-
-        注意：这里**不按 timeout 阻塞**，而是自己管节奏（回放不需要真实等待读事件）。
-        """
+        """块内逐句立即返回，块间按 ``epoch_s / speed`` 等待；无数据可给时返回 None。"""
         if self._buffer:
             return self._buffer.pop(0)
         chunk = self._take_chunk()
         if not chunk:
             return None
-        # 必须 **拷贝**：直接 self._buffer = chunk 会与 chunks[i] 是同一个列表，
-        # pop(0) 会把源数据就地掏空 —— 循环回放时文件越读越少，且 chunks 被改坏。
+        # 必须 拷贝：直接 self._buffer = chunk 会与 chunks[i] 是同一个列表，
+        # pop(0) 会把源数据就地掏空，循环回放时文件越读越少，且 chunks 被改坏。
         self._buffer = list(chunk)
         return self._buffer.pop(0)
 
@@ -333,7 +287,7 @@ class MockSource(GnssSource):
         utc = f"{hh:02d}{mm:02d}{ss:02d}.00"
 
         # 「已用」不能超过「可见」：模拟源一度写死 18，而 GSV 只播发 12 颗，
-        # 界面上就出现「18 / 12」这种自相矛盾的读数 —— 演示数据也要自洽，
+        # 界面上就出现「18 / 12」这种自相矛盾的读数，演示数据也要自洽，
         # 否则用户第一眼就会怀疑整个定位链路。
         sats_used = (len(self._GP) + len(self._BD)) if self.fix_quality else 0
         hdop = 0.6 if self.fix_quality in (4, 5) else (0.9 if self.fix_quality else 99.9)
@@ -365,7 +319,7 @@ class MockSource(GnssSource):
 
 
 def _dm(deg: float, is_lat: bool) -> str:
-    """十进制度 → NMEA 的 ddmm.mmmm / dddmm.mmmm。"""
+    """十进制度 -> NMEA 的 ddmm.mmmm / dddmm.mmmm。"""
     deg = abs(deg)
     d = int(deg)
     minutes = (deg - d) * 60.0
@@ -373,7 +327,7 @@ def _dm(deg: float, is_lat: bool) -> str:
 
 
 def _dmy() -> str:
-    """当前 UTC 日期 → NMEA 的 ddmmyy。用真实日期，演示时时间戳才对得上。"""
+    """当前 UTC 日期 -> NMEA 的 ddmmyy。用真实日期，演示时时间戳才对得上。"""
     now = datetime.now(timezone.utc)
     return f"{now.day:02d}{now.month:02d}{now.year % 100:02d}"
 
@@ -381,11 +335,7 @@ def _dmy() -> str:
 # --------------------------------------------------------------------- 服务
 
 class GnssService:
-    """后台线程持续读取定位源，对外提供**最新定位帧**。
-
-    只保留最新一帧：历史轨迹由视频任务按帧自己记录。这里再存一份历史，
-    只会带来"两处历史不一致"的风险，而排查这种问题极其费时。
-    """
+    """后台线程持续读取定位源，对外提供最新定位帧。"""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -478,7 +428,7 @@ class GnssService:
             try:
                 # 所有源走同一条读路径：谁的 readline 返回 None 就表示"暂时没数据"。
                 # 曾经给 FileSource 单独开了一条分支，结果两条路径的行为要各自维护，
-                # 回放的节流逻辑也因此和串口不一致 —— 统一掉。
+                # 回放的节流逻辑也因此和串口不一致，统一掉。
                 ln = src.readline(self.settings.GNSS_READ_TIMEOUT)
                 if ln is None:
                     self._stop.wait(0.02)
@@ -501,7 +451,7 @@ class GnssService:
             return self._acc.snapshot()
 
     def info(self) -> BeidouInfo:
-        """当前定位帧。**没有定位时 lat/lon 就是 None，不会回退到演示坐标。**"""
+        """当前定位帧。没有定位时 lat/lon 就是 None，不会回退到演示坐标。"""
         self.ensure_started()
         snap = self.snapshot()
         s = self.settings
@@ -517,9 +467,9 @@ class GnssService:
         gsd, calibrated, estimated = s.geo_gsd
 
         msg = self.error
-        # 判定条件是「**不可用**」而不是「数据过期」：
+        # 判定条件是「不可用」而不是「数据过期」：
         # 模块可以既在正常吐语句、又明确报着 fix_quality=0（没收到星）。
-        # 这种情况以前会落到"没有原因"的分支 —— 界面显示无定位却什么都不说，
+        # 这种情况以前会落到"没有原因"的分支，界面显示无定位却什么都不说，
         # 正是要避免的那种静默状态。
         if msg is None and not usable:
             sentences = snap.get("sentences", 0)
@@ -532,7 +482,7 @@ class GnssService:
                        f"多半是波特率不匹配（当前 {s.GNSS_BAUD}）。")
             elif snap.get("fix_quality") == 0:
                 msg = ("模块已正常输出语句，但当前报「无定位」（fix_quality=0），"
-                       "正在收星 —— 冷启动或室内可能需 30 秒以上。")
+                       "正在收星，冷启动或室内可能需 30 秒以上。")
             elif age is not None and age > s.GNSS_MAX_AGE_S:
                 msg = f"最后一次有效定位已是 {age:.0f} 秒前，模块可能掉线。"
             else:

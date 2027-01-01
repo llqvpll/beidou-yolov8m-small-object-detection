@@ -1,12 +1,4 @@
-"""真实推理链路的单元测试 + 集成测试。
-
-- 纯单元测试（不依赖 ultralytics / 权重）：直接喂合成框，验证
-  ``_to_detections``（含北斗 geo_map）、``draw_detections``（中文标签绘制）、
-  ``_nms``（按类非极大抑制）这些“只有在出现真实框时才会触发”的分支。
-- 集成测试（``importorskip("ultralytics")``）：若当前环境装了 ultralytics 且有可用
-  权重，则真正加载模型并跑一遍 detect，验证「注册表→推理→解析→绘制」全链路；
-  否则优雅跳过。这意味着在本机 / CI / 用户训练机上都能一键验证 real 模式。
-"""
+"""真实推理链路的单元测试 + 集成测试。"""
 from __future__ import annotations
 
 import asyncio
@@ -44,7 +36,7 @@ def svc():
 
 
 def test_to_detections_runs_geomap(svc):
-    """合成框 → Detection 列表，且 geo_map 产出经纬度。"""
+    """合成框 -> Detection 列表，且 geo_map 产出经纬度。"""
     dets = svc._to_detections([(10.0, 20.0, 30.0, 40.0, 2, 0.9)], w=640, h=480)
     assert len(dets) == 1
     d = dets[0]
@@ -55,7 +47,7 @@ def test_to_detections_runs_geomap(svc):
 
 
 def test_draw_detections_emits_jpeg(svc):
-    """合成框 → 返回合法 JPEG 字节（中文标签绘制分支）。"""
+    """合成框 -> 返回合法 JPEG 字节（中文标签绘制分支）。"""
     img = np.zeros((480, 640, 3), dtype=np.uint8)
     out = draw_detections(
         img, [{"class": 2, "conf": 0.91, "x1": 10, "y1": 20, "x2": 30, "y2": 40}], 640, 480
@@ -72,7 +64,7 @@ def test_nms_suppresses_overlapping_same_class():
     ]
     out = _nms(boxes, iou=0.5)
     assert len(out) == 1
-    assert out[0][5] == pytest.approx(0.9, rel=1e-3)  # 保留高置信度（float32→float 容差）
+    assert out[0][5] == pytest.approx(0.9, rel=1e-3)  # 保留高置信度（float32->float 容差）
 
 
 def test_nms_keeps_different_classes():
@@ -103,7 +95,7 @@ def test_real_pipeline():
     beidou = BeidouService(s)
     inf = InferenceService(reg, beidou, s)
 
-    # 合成黑图：模型大概率 0 框，但「加载→predict→解析→绘制→nms」全链路跑通
+    # 合成黑图：模型大概率 0 框，但「加载->predict->解析->绘制->nms」全链路跑通
     img = np.zeros((480, 640, 3), dtype=np.uint8)
     import cv2
 
@@ -131,7 +123,7 @@ def test_real_pipeline():
     # run_dir 只对「训练产物」有意义（<run>/weights/best.pt）。
     # 正式训练权重：必须能回溯到含 results.csv 的 run 目录；
     # 外部预训练权重（APP_WEIGHTS 直接指向某个 best.pt）：没有训练产物，
-    # 此时必须**不认领** run_dir，否则 /metrics 会把无关目录当训练产物去读。
+    # 此时必须不认领 run_dir，否则 /metrics 会把无关目录当训练产物去读。
     if picked.parent.name == "weights" and (picked.parent.parent / "results.csv").exists():
         assert reg.run_dir is not None and (reg.run_dir / "results.csv").exists(), \
             f"run_dir 未指向训练产物目录：{reg.run_dir}"
@@ -141,7 +133,7 @@ def test_real_pipeline():
 
 
 def test_metrics_matches_training_artifacts():
-    """若本机有正式训练产物，校验指标解析与对比表**自洽**（不写死数值，换机可跑）。"""
+    """若本机有正式训练产物，校验指标解析与对比表自洽（不写死数值，换机可跑）。"""
     run_dir = Path("C:/yolo_runs/train/visdrone_v4")
     if not (run_dir / "results.csv").exists():
         pytest.skip("本机无 visdrone_v4 训练产物，跳过指标自洽校验")

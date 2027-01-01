@@ -1,11 +1,4 @@
-"""北斗定位源与坐标换算的单元测试。
-
-两条主线：
-1. **不能静默造假**。拿不到定位时必须返回"无定位"，绝不能回退到一组写死的坐标 ——
-   否则"模块没插好"和"定位正常"在接口上长得一模一样。
-2. **换算只有一把尺子**。像素→地面只有一个 GSD，后端 ENU 与 geo_map 必须自洽
-   （历史上两边差约 140 倍，表格里两列数字互相矛盾）。
-"""
+"""北斗定位源与坐标换算的单元测试。"""
 import math
 
 import pytest
@@ -64,11 +57,7 @@ def test_mock_reports_quality_and_satellites():
 
 
 def test_mock_used_satellites_never_exceeds_visible():
-    """「已用」不能大于「可见」。
-
-    模拟源曾经写死 used=18 而只播发 12 颗 GSV，界面上就出现「18 / 12」——
-    演示数据自相矛盾，用户第一眼就会怀疑整个定位链路是不是假的。
-    """
+    """「已用」不能大于「可见」。"""
     fix = _service().info()
     assert fix.satellites_used is not None and fix.satellites_visible is not None
     assert fix.satellites_used <= fix.satellites_visible
@@ -149,7 +138,7 @@ def test_serial_source_reports_missing_pyserial_or_bad_port():
 def test_file_source_replays_epochs(tmp_path):
     log = tmp_path / "sample.nmea"
     # newline="" 关掉 Windows 的换行翻译：否则 \r\n 会被写成 \r\r\n，
-    # 而 splitlines() 把孤立的 \r 也算一次换行 —— 文件里凭空多出一堆空行。
+    # 而 splitlines() 把孤立的 \r 也算一次换行，文件里凭空多出一堆空行。
     log.write_text(
         "# 现场录制的 NMEA 日志（这行注释会被忽略）\n"
         "$GNGGA,120000,2809.5000,N,11256.4000,E,1,09,0.8,50.0,M,10.0,M,,*69\n"
@@ -159,7 +148,7 @@ def test_file_source_replays_epochs(tmp_path):
         "$GNRMC,120001,A,2809.5100,N,11256.4100,E,0.3,091.0,170926,,,A*6F\n",
         encoding="utf-8", newline="",
     )
-    # epoch_s=0 → 不节流，测试里连续把整段日志抽干
+    # epoch_s=0 -> 不节流，测试里连续把整段日志抽干
     src = FileSource(str(log), loop=False, speed=1.0, epoch_s=0.0)
     assert src.ok is True
     assert len(src.chunks) == 2              # GGA/RMC 各出现一次即一个历元
@@ -188,8 +177,7 @@ def test_file_source_replays_epochs(tmp_path):
 
 
 def test_file_source_handles_mcu_timestamped_log(tmp_path):
-    """MCU 写卡的日志是「时间戳,语句」。曾经直接丢给 parse_line，
-    行首不是 $ 就整行丢弃 —— 文件明明有内容却一句都读不到。"""
+    """MCU 写卡的日志是「时间戳,语句」。曾经直接丢给 parse_line，"""
     log = tmp_path / "mcu.nmea"
     log.write_text(
         "# MCU 写卡日志\n"
@@ -202,18 +190,14 @@ def test_file_source_handles_mcu_timestamped_log(tmp_path):
     src = FileSource(str(log), loop=False, speed=1.0, epoch_s=0.0)
     assert src.ok is True, src.error
     assert len(src.chunks) == 2
-    # 回放的是**剥掉时间戳的纯 NMEA** —— 累加器只认 $ 开头
+    # 回放的是剥掉时间戳的纯 NMEA，累加器只认 $ 开头
     assert all(ln.startswith("$") for c in src.chunks for ln in c)
     # 历元间隔取自真实时间戳（0.5 秒），而不是默认的 1 秒
     assert src.epoch_s == pytest.approx(0.5)
 
 
 def test_replaying_does_not_consume_the_source_chunks(tmp_path):
-    """回放不能把源数据掏空。
-
-    曾经 `self._buffer = chunk` 与 `chunks[i]` 是同一个列表对象，`pop(0)`
-    会就地清空它 —— 循环回放时文件越读越少，而且 chunks 被改坏后无法复原。
-    """
+    """回放不能把源数据掏空。"""
     log = tmp_path / "keep.nmea"
     log.write_text(
         "$GNGGA,120000,2809.5000,N,11256.4000,E,1,09,0.8,50.0,M,10.0,M,,*69\n"
@@ -229,8 +213,7 @@ def test_replaying_does_not_consume_the_source_chunks(tmp_path):
 
 
 def test_file_source_paces_epochs(tmp_path):
-    """历元之间要按 epoch_s/speed 等待，不能把整段日志一口气灌进去 ——
-    否则"回放"就退化成"瞬间跑完"，时间轴对不上。"""
+    """历元之间要按 epoch_s/speed 等待，不能把整段日志一口气灌进去，否则"回放"就退化成"瞬间跑完"，时间轴对不上。"""
     log = tmp_path / "pace.nmea"
     log.write_text(
         "$GNGGA,120000,2809.5000,N,11256.4000,E,1,09,0.8,50.0,M,10.0,M,,*69\n"
@@ -253,7 +236,7 @@ def test_file_source_rejects_file_without_nmea(tmp_path):
 # ---------------------------------------------------------------- 健康度提示
 
 class _SilentSource(GnssSource):
-    """连着但一条有效语句都没有 —— 模拟"波特率不对/模块没定位"。"""
+    """连着但一条有效语句都没有，模拟"波特率不对/模块没定位"。"""
 
     name = "serial"
 
@@ -276,7 +259,7 @@ def _service_with(source: GnssSource) -> GnssService:
 
 
 def test_hint_mentions_baud_when_bytes_arrive_but_nothing_parses():
-    """收到数据却解析不出语句 —— 这是波特率不对的典型症状，提示必须点出来。"""
+    """收到数据却解析不出语句，这是波特率不对的典型症状，提示必须点出来。"""
     svc = _service_with(_SilentSource("\x00\xff乱码不是NMEA"))
     for _ in range(5):
         ln = svc.source.readline(0.1)
@@ -298,7 +281,7 @@ def test_hint_mentions_wiring_when_no_data_at_all():
 
 
 def test_hint_mentions_waiting_for_satellites():
-    """语句解析正常但还没定位解 —— 该等收星，不是故障。"""
+    """语句解析正常但还没定位解，该等收星，不是故障。"""
     from server.services.nmea import NmeaAccumulator
 
     svc = GnssService(_settings())
@@ -347,7 +330,7 @@ def test_enu_is_scale_correct():
     # 中心点是原点
     c = svc.enu(W / 2, H / 2, W, H)
     assert c["east_m"] == 0.0 and c["north_m"] == 0.0
-    # 向上移动 → 北为正
+    # 向上移动 -> 北为正
     up = svc.enu(W / 2, H / 2 - 100, W, H)
     assert up["north_m"] == pytest.approx(2.1, abs=0.01)
 
@@ -393,7 +376,7 @@ def test_geo_map_and_enu_agree_on_the_same_scale():
 
 
 def test_geo_map_returns_none_without_fix():
-    """没有有效定位时不给经纬度 —— 宁可空着，也不编。"""
+    """没有有效定位时不给经纬度，宁可空着，也不编。"""
     svc = _service(GNSS_MOCK_FIX_QUALITY=0, GEO_GSD_M_PER_PX=0.021)
     assert svc.geo_map(100, 100, W, H) == (None, None)
 

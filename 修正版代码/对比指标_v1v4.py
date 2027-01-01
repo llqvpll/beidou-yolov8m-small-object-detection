@@ -1,14 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1(基线) vs v4(推荐) 消融对比：读两份 results.csv，打印指标表 + 出对比图。
-
-产出：
-  <project>/对比_v1_v4.png   —— 4 联图（mAP50 / mAP50-95 / 参数量-精度 / 收敛曲线）
-  <project>/对比_v1_v4.txt   —— 可直接粘进论文的指标表
-
-用法：
-    python 对比指标_v1v4.py
-    python 对比指标_v1v4.py --project C:/yolo_runs/train --epochs 150
-"""
+"""v1(基线) vs v4(推荐) 消融对比：读两份 results.csv，打印指标表 + 出对比图。"""
 import argparse
 import csv
 import os
@@ -73,7 +64,7 @@ def main():
         csv_path = os.path.join(a.project, "visdrone_%s" % v, "results.csv")
         rows = read_results(csv_path)
         if not rows:
-            print("[缺] %s —— 还没跑完或路径不对" % csv_path)
+            print("[缺] %s，还没跑完或路径不对" % csv_path)
             continue
         data[v] = rows
 
@@ -118,11 +109,11 @@ def main():
         out("v4 相对 v1：")
         out("  mAP50        %+.4f  (%+.2f pp)" % (d50, d50 * 100))
         out("  mAP50-95     %+.4f" % (summary["v4"]["mAP5095"] - summary["v1"]["mAP5095"]))
-        out("  参数量       %+.1f%%   (%s → %s)"
+        out("  参数量       %+.1f%%   (%s -> %s)"
             % (dp, "{:,}".format(summary["v1"]["params"]), "{:,}".format(summary["v4"]["params"])))
         out("  训练轮数     %d vs %d" % (summary["v1"]["final_epoch"], summary["v4"]["final_epoch"]))
         if summary["v1"]["final_epoch"] != summary["v4"]["final_epoch"]:
-            out("  ⚠ 两组轮数不一致，对比不严谨，建议同轮数重跑")
+            out("   两组轮数不一致，对比不严谨，建议同轮数重跑")
     out("=" * 84)
 
     txt = os.path.join(a.project, "对比_v1_v4.txt")
@@ -170,7 +161,7 @@ def main():
                              textcoords="offset points", xytext=(0, 14),
                              ha="center", fontsize=9, color="#25313F")
         axes[2].plot(xs, ys, color="#8B97A8", linestyle="--", linewidth=1.4, zorder=2)
-        axes[2].set_title("参数量 — 精度权衡", fontsize=13, color="#25313F")
+        axes[2].set_title("参数量：精度权衡", fontsize=13, color="#25313F")
         axes[2].set_xlabel("参数量 (M)"); axes[2].set_ylabel("mAP50 (best)")
         axes[2].margins(x=.25, y=.3)
 

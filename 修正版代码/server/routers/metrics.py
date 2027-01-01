@@ -1,7 +1,4 @@
-"""训练指标路由：把训练产物（results.csv / args.yaml / 对比表 / 论文配图）暴露给前端。
-
-前端「模型 / 分析」视图据此渲染真实收敛曲线与消融对比，避免写死假数据。
-"""
+"""训练指标路由：把训练产物（results.csv / args.yaml / 对比表 / 论文配图）暴露给前端。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends

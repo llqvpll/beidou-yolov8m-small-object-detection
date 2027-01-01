@@ -1,8 +1,4 @@
-"""后端 API 契约测试（演示模式，确定且快速）。
-
-覆盖：健康检查、元信息、检测（含验证/降级/strict）、任务查询、错误信封。
-真实推理（requires 权重）单独以一次性脚本验证，不纳入本套件以保持 CI 轻量。
-"""
+"""后端 API 契约测试（演示模式，确定且快速）。"""
 import base64
 import io
 
@@ -30,11 +26,7 @@ def test_readyz(client):
 
 
 def test_root_serves_frontend(client):
-    """`/` 归前端（静态 SPA）；服务信息已移到 `/info`。
-
-    若把 `/` 留给 JSON 路由，页面会被抢先命中、返回 application/json，
-    所以这里同时锁住两件事：`/` 是 HTML、`/info` 才是 JSON。
-    """
+    """`/` 归前端（静态 SPA）；服务信息已移到 `/info`。"""
     r = client.get("/")
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("text/html")

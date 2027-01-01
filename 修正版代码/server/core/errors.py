@@ -1,19 +1,4 @@
-"""统一异常体系 + 全局异常处理器。
-
-所有业务异常都继承 :class:`AppError`，返回一致的错误信封：
-
-    {
-      "error": {
-        "code": "MODEL_NOT_READY",
-        "message": "推理引擎不可用：ultralytics 未安装",
-        "details": null
-      },
-      "request_id": "a1b2c3..."
-    }
-
-同时接管 FastAPI 的 ``RequestValidationError`` / ``StarletteHTTPException`` /
-未捕获异常，保证任何错误都走同一信封格式。
-"""
+"""统一异常体系 + 全局异常处理器。"""
 from __future__ import annotations
 
 import logging
@@ -28,13 +13,7 @@ log = logging.getLogger("server.errors")
 
 
 class AppError(Exception):
-    """业务异常的基类。
-
-    :param code: 机器可读错误码（全大写蛇形），前端可据此分支。
-    :param message: 人类可读信息（可含中文）。
-    :param status_code: HTTP 状态码。
-    :param details: 可选的结构化细节（如字段级错误）。
-    """
+    """业务异常的基类。"""
 
     def __init__(
         self,

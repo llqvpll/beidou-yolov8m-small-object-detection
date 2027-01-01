@@ -1,15 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-北斗 + 改进 YOLOv8m 小目标识别辅助系统 · Web 后端
-================================================
-- 真实模式：加载 runs/train/{visdrone_v4,smoke_v4}/weights/best.pt（含 EMA/DySample/GSConv/VoVGSCSP），
-            做真实推理；自动探测 CUDA，无卡时回落 CPU。
-- 演示模式：若环境缺 ultralytics / 权重缺失，自动降级，前端仍可运行（演示数据，明确标注）。
-
-所有重依赖（cv2 / numpy / torch / ultralytics / PIL）均懒加载，
-保证「无 torch 环境也能启动 Flask 并提供页面 / 状态 / 演示流程」。
-"""
+"""北斗 + 改进 YOLOv8m 小目标识别辅助系统 · Web 后端"""
 
 # ---- Windows 中文系统编码补丁 ----
 # 默认 locale 为 GBK，ultralytics 读取 settings.json 时遇到非 ASCII 字节会抛
@@ -145,8 +136,7 @@ def load_model():
 
 # ----------------------------- 工具 -----------------------------
 def geo_map(cx, cy, w, h):
-    """示意性地理映射：图像中心对应北斗坐标，按像素偏移估算。
-    注：演示用，非真实地理标定，需在部署时接入真实内参/北斗读数。"""
+    """示意性地理映射：图像中心对应北斗坐标，按像素偏移估算。"""
     deg_per_px_x = 0.00001 * (w / 640.0)
     deg_per_px_y = 0.00001 * (h / 640.0)
     dlon = (cx - w / 2) * deg_per_px_x

@@ -1,15 +1,4 @@
-"""
-自定义损失函数（修正版）
-
-相对原实现的改动：
-  [P1-1] NWD 公式对齐论文：宽高项补 /4，并对 W2 取 sqrt 后再指数衰减；
-         增加 eps 避免 sqrt 在零点梯度爆炸。
-  [P1-2] DFLoss 去掉 in-place 的 clamp_()，避免静默修改外部张量。
-  [P1-3] BboxLoss 对 target_scores_sum 做下限保护，并处理无正样本批次，
-         消除除零导致的 NaN / inf。
-  [兼容] BboxLoss.forward 增加 *args/**kwargs，兼容新版 ultralytics 传入的
-         imgsz / stride 等额外参数。
-"""
+"""自定义损失函数（修正版）"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -19,15 +8,7 @@ from ultralytics.utils.tal import bbox2dist
 
 
 class NWDLoss(nn.Module):
-    """Normalized Gaussian Wasserstein Distance loss（对齐论文形式）。
-
-    W2^2 = (Δcx^2 + Δcy^2) + ((Δw^2 + Δh^2) / 4)
-    NWD  = exp(-sqrt(W2^2) / C)
-    loss = 1 - NWD
-
-    提示：C 是“像素/格点尺度”超参，需按数据集目标尺度调参
-    （ultralytics 内部 bbox 以 stride 归一化后的格点为单位，建议扫描 C ∈ {6, 8, 12, 16, 20}）。
-    """
+    """Normalized Gaussian Wasserstein Distance loss（对齐论文形式）。"""
 
     def __init__(self, C: float = 12.0):
         super().__init__()
@@ -49,10 +30,7 @@ class DFLoss(nn.Module):
         self.reg_max = reg_max
 
     def __call__(self, pred_dist: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        """pred_dist: (N*4, reg_max)（已按 fg_mask 展平）；target: (N, 4)。
-
-        返回 (N, 1)，与 ultralytics 官方 `BboxLoss._df_loss` 的形状/语义完全一致。
-        """
+        """pred_dist: (N*4, reg_max)（已按 fg_mask 展平）；target: (N, 4)。"""
         # target ∈ [0, reg_max-1]；注意不要用 clamp_ 就地改输入
         target = target.clamp(0, self.reg_max - 1 - 1e-6)
         tl = target.long()                  # 左格点，最大 = reg_max-2

@@ -1,23 +1,13 @@
-//! 局部人群密度（local crowd density）—— Rust 加速核心。
+//! 局部人群密度计算核心。
 //!
-//! 与 `server/services/local_density.py` 的纯 Python 回退实现保持**同一算法**：
+//! 输入扁平检测框数组（每框 6 个 f64：x1, y1, x2, y2, class_id, conf），
+//! 按 bbox 底边中点把 pedestrian / people 落入 cols x rows 网格，统计每格
+//! 加权人数并换算密度（没有有效面积时密度输出 NaN）。
+//! 结果经 C ABI 返回，供 server/services/local_density.py 调用。
 //!
-//! 1. 画面按 `cols × rows` 网格划分（默认 4×4）。
-//! 2. 每个人取 **落脚点**（bbox 底边中点 `((x1+x2)/2, y2)`）确定所在单元格：
-//!    `pedestrian`(class 0) 权重 1.0，`people`(class 1) 权重 `people_weight`，
-//!    其它类别忽略。`people` 是 VisDrone 的"密集人群"标注，一个框代表多人。
-//! 3. 单元格密度 = 单元格加权人数 / 单元格面积（m²）。
-//!    **未标定画面面积时绝不硬算密度**（输出 NaN），只给局部人数。
-//! 4. 峰值单元格按人数最多选取（均匀网格下等价于密度最大）。
-//!    按同一套阈值（人/m²）给出等级：`<watch 正常 | <warn 关注 | <danger 警戒 | ≥danger 危险`。
-//!
-//! 说明：网格是在像素平面上均分的，等价于把画面近似为均匀地面（与原有全局
-//! 密度 `count / area` 的标定口径一致）。俯拍透视的远小近大未做单应性矫正，
-//! 需要更精细的地面密度时应使用地面控制点标定后的 `meters_per_px`。
-//!
-//! 性能：输入为扁平 `f64` 数组（每框 6 个：x1,y1,x2,y2,class_id,conf），
-//! 输出预分配缓冲，零堆分配（除两个长度 = 网格数的 Vec），适合逐帧调用。
-//! 通过 C ABI 供 Python `ctypes` 直接调用，避免子进程/JSON 序列化开销。
+//! 网格在像素平面上均分，与原有全局密度 count / area 的标定口径一致；
+//! 没有做俯拍透视矫正，需要更准确的地面密度时请用标定后的 meters_per_px。
+//! 输入、输出都用预分配缓冲，适合逐帧调用。
 
 use std::slice;
 
@@ -126,7 +116,7 @@ pub fn compute_grid(
 
     for chunk in boxes.chunks_exact(BOX_STRIDE) {
         // class_id 非有限值（NaN/Inf）时跳过：NaN as i32 会饱和成 0，
-        // 被误当成 pedestrian 计入——必须先判 is_finite。
+        // 被误当成 pedestrian 计入，必须先判 is_finite。
         let cls_f = chunk[4];
         if !cls_f.is_finite() {
             continue;
@@ -352,14 +342,14 @@ mod tests {
 
     #[test]
     fn foot_point_assignment() {
-        // 100x100、4x4 网格；盒子底边落在 y=90 → 行 3；(x1+x2)/2=50 → 列 2
+        // 100x100、4x4 网格；盒子底边落在 y=90 -> 行 3；(x1+x2)/2=50 -> 列 2
         let b = boxes(&[(45.0, 70.0, 55.0, 90.0, CLS_PEDESTRIAN)]);
         let r = compute_grid(&b, 100.0, 100.0, 4, 4, Some(100.0), 1.0, 1.0, 2.0, 4.0);
         assert_eq!(r.counts.len(), 16);
         assert!(r.counts[3 * 4 + 2] == 1.0);
         // 中心 (50, 80) 也会落在同一格；这里用一个大框验证确实是按底边而非中心：
-        // 盒子 y1=10, y2=20 → 中心 y=15 是行 0，底边 y=20 是行 0（边界）；
-        // 换一个：y1=90, y2=98 → 中心 94 行 3，底边 98 行 3 也同格。构造跨格的：
+        // 盒子 y1=10, y2=20 -> 中心 y=15 是行 0，底边 y=20 是行 0（边界）；
+        // 换一个：y1=90, y2=98 -> 中心 94 行 3，底边 98 行 3 也同格。构造跨格的：
         let b = boxes(&[(45.0, 10.0, 55.0, 30.0, CLS_PEDESTRIAN)]); // 中心 y=20 行 0，底边 30 行 1
         let r2 = compute_grid(&b, 100.0, 100.0, 4, 4, Some(100.0), 1.0, 1.0, 2.0, 4.0);
         assert_eq!(r2.stats[STAT_PEAK_ROW], 1.0);
@@ -367,7 +357,7 @@ mod tests {
 
     #[test]
     fn local_density_uses_cell_area() {
-        // 8 人全在左下格（行3列0），100 m² / 16 = 6.25 m²/格 → 8/6.25 = 1.28
+        // 8 人全在左下格（行3列0），100 m² / 16 = 6.25 m²/格 -> 8/6.25 = 1.28
         let mut items = Vec::new();
         for _ in 0..8 {
             items.push((5.0, 60.0, 15.0, 90.0, CLS_PEDESTRIAN));
@@ -398,7 +388,7 @@ mod tests {
 
     #[test]
     fn people_weight_applies_to_local_counts() {
-        // 2 个 people 框（weight=3）+ 1 个 pedestrian → 同格权重 7
+        // 2 个 people 框（weight=3）+ 1 个 pedestrian -> 同格权重 7
         let b = boxes(&[
             (5.0, 60.0, 15.0, 90.0, CLS_PEOPLE),
             (5.0, 60.0, 15.0, 90.0, CLS_PEOPLE),
@@ -432,8 +422,8 @@ mod tests {
     #[test]
     fn out_of_bounds_clamped() {
         let b = boxes(&[
-            (-50.0, 100.0, -40.0, 140.0, CLS_PEDESTRIAN), // 左越界→列0；下越界→行3
-            (500.0, -80.0, 600.0, -10.0, CLS_PEDESTRIAN), // 右越界→列3；上越界→行0
+            (-50.0, 100.0, -40.0, 140.0, CLS_PEDESTRIAN), // 左越界->列0；下越界->行3
+            (500.0, -80.0, 600.0, -10.0, CLS_PEDESTRIAN), // 右越界->列3；上越界->行0
         ]);
         let r = compute_grid(&b, 100.0, 100.0, 4, 4, Some(100.0), 1.0, 1.0, 2.0, 4.0);
         approx(r.counts[3 * 4 + 0], 1.0); // 行3 列0
@@ -452,14 +442,14 @@ mod tests {
 
     #[test]
     fn nan_class_and_bad_coords_are_skipped() {
-        // class_id = NaN → 不能因为 NaN as i32 == 0 被当成 pedestrian
+        // class_id = NaN -> 不能因为 NaN as i32 == 0 被当成 pedestrian
         let mut b = boxes(&[(5.0, 60.0, 15.0, 90.0, CLS_PEDESTRIAN)]);
         b[4] = f64::NAN;
         let r = compute_grid(&b, 100.0, 100.0, 4, 4, Some(100.0), 1.0, 1.0, 2.0, 4.0);
         approx(r.stats[STAT_TOTAL_WEIGHTED], 0.0);
         approx(r.stats[STAT_COUNT_PEDESTRIAN], 0.0);
 
-        // 坐标 NaN → 跳过，且不计数
+        // 坐标 NaN -> 跳过，且不计数
         let b = boxes(&[(f64::NAN, 60.0, 15.0, 90.0, CLS_PEDESTRIAN)]);
         let r = compute_grid(&b, 100.0, 100.0, 4, 4, Some(100.0), 1.0, 1.0, 2.0, 4.0);
         approx(r.stats[STAT_TOTAL_WEIGHTED], 0.0);

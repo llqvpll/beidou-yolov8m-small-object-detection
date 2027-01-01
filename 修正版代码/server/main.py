@@ -1,11 +1,4 @@
-"""应用入口：app 工厂 + 生命周期 + 中间件 + 路由装配 + 异常处理器。
-
-遵循 high-star 实践（tiangolo / full-stack-fastapi-template）：
-  - ``create_app()`` 工厂，便于测试时独立构建；
-  - ``lifespan`` 启动期预热模型 / 加载任务库，关闭期取消在途任务；
-  - 中间件：CORS + 关联 ID（X-Request-ID，串联日志与错误信封）；
-  - 统一异常处理器（见 core/errors）。
-"""
+"""应用入口：app 工厂 + 生命周期 + 中间件 + 路由装配 + 异常处理器。"""
 from __future__ import annotations
 
 import logging
@@ -56,7 +49,7 @@ async def lifespan(app: FastAPI):
 
     get_job_store().load()
 
-    # 启动定位源（串口/回放/模拟）。失败**不影响启动**：
+    # 启动定位源（串口/回放/模拟）。失败不影响启动：
     # 定位不可用时接口如实返回"无定位"，推理与人机界面照常可用。
     try:
         get_beidou().start()
@@ -118,7 +111,7 @@ def create_app() -> FastAPI:
     # 与 API 同源发布，前端无需 CORS，也无需另起静态服务器。
     if STATIC_DIR.is_dir():
         app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
-        log.info("前端已挂载：http://localhost:%s/  ← %s", settings.PORT, STATIC_DIR)
+        log.info("前端已挂载：http://localhost:%s/  <- %s", settings.PORT, STATIC_DIR)
     else:
         log.warning("未找到前端目录 %s，仅提供 API", STATIC_DIR)
 

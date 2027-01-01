@@ -1,16 +1,5 @@
 # -*- coding: utf-8 -*-
-"""v1(基线) + v4(推荐) 顺序连跑，无人值守。
-
-为什么单独写这个脚本而不是跑两次 train_v8.py：
-  1. 两组必须用**完全相同**的 imgsz/batch/epochs 才有可比性 —— 这里用同一份参数下发，杜绝手滑；
-  2. 顺序执行、互不抢显存（8GB 卡只能一次跑一组）；
-  3. 每组独立日志 + 断点续跑判断（已跑完的变体自动跳过）；
-  4. 实时打印 ETA，便于判断能不能过夜。
-
-用法示例（配置按测速结果填）：
-    python 连续训练_v1v4.py --imgsz 640 --batch 4 --epochs 150
-默认输出到 C:/yolo_runs/train（OneDrive 之外），可用 --project 改。
-"""
+"""v1(基线) + v4(推荐) 顺序连跑，无人值守。"""
 import argparse
 import csv
 import os
@@ -50,7 +39,7 @@ def state(project, name, epochs):
     if not os.path.isdir(run):
         return "none", 0
     if not (os.path.isfile(csv_path) and os.path.isfile(last)):
-        # 目录在但没权重 —— 上次刚启动就被打断
+        # 目录在但没权重，上次刚启动就被打断
         return "partial", 0
     try:
         with open(csv_path, encoding="utf-8", errors="replace") as f:
@@ -127,7 +116,7 @@ def main():
         sys.stdout.flush()
 
         env = dict(os.environ)
-        env.pop("PYTHONPATH", None)          # 去掉 WorkBuddy 的 safe-delete shim
+        env.pop("PYTHONPATH", None)          # 清空 PYTHONPATH，避免外部注入影响子进程
         env["POLARS_SKIP_CPU_CHECK"] = "1"
         t0 = time.time()
         with open(log, "w", encoding="utf-8", errors="replace") as f:

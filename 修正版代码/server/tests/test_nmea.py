@@ -1,12 +1,4 @@
-"""NMEA 0183 解析器的单元测试。
-
-测试用的语句都是**带正确校验和的字面量**（第一句 GGA 与公开文档里的经典样例
-逐字节一致），这样测的是"能不能读真实模块吐出来的东西"，
-而不是"能不能读懂我自己拼的字符串"。
-
-另一条主线是**防噪声**：串口接错线、波特率不对、供电不足，都会产生随机字节。
-要求是"宁可丢一句，也不能产出一个假坐标"——所以校验和不通过必须整句丢弃。
-"""
+"""NMEA 0183 解析器的单元测试。"""
 import time
 
 import pytest
@@ -47,7 +39,7 @@ def test_checksum_known_value():
 def test_verify_accepts_good_and_rejects_corrupt():
     good = parse_line(GGA)
     assert verify(good) is True
-    # 把纬度 4807.038 改成 4907.038，但校验和不动 —— 必须被拒
+    # 把纬度 4807.038 改成 4907.038，但校验和不动，必须被拒
     bad = parse_line(GGA.replace("4807.038", "4907.038"))
     assert verify(bad) is False
 
@@ -173,7 +165,7 @@ def test_rmc_speed_course_and_date():
     assert f["course"] == 84.4
     assert f["mode"] == "A"
     assert f["mode_zh"] == "自主定位"
-    # 230394 + 123519 → 1994-03-23T12:35:19Z（两位年份 94 → 1994，不是 2094）
+    # 230394 + 123519 -> 1994-03-23T12:35:19Z（两位年份 94 -> 1994，不是 2094）
     assert f["utc"] == "1994-03-23T12:35:19Z"
 
 

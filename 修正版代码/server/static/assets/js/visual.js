@@ -1,5 +1,5 @@
 /* ============================================================================
- * visual.js — 可视化层
+ * visual.js：可视化层
  *   · Overlay  高 DPI 画布标注渲染器（缩放 / 平移 / 命中测试）
  *   · Charts   零依赖 SVG 图表（环形 / 条形 / 趋势 / 直方图）
  *   · Beidou   卫星星空图（方位角-高度角极坐标）与 ENU 目标散布图
@@ -427,7 +427,7 @@
     return false;
   }
 
-  /** hex → rgba */
+  /** hex -> rgba */
   function hexA(hex, a) {
     const h = String(hex).replace('#', '');
     const n = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
@@ -704,7 +704,7 @@
      *           markBest, bestPrefix, legend, empty }
      *
      * 与 sparkline 的区别：支持小数刻度（mAP 0.44 这种）、多序列、epoch 横轴，
-     * 并标注 best epoch —— 训练曲线专用。
+     * 并标注 best epoch，训练曲线专用。
      */
     curve(host, series, opts) {
       opts = opts || {};
@@ -928,9 +928,9 @@
     ],
 
     /**
-     * NMEA talker ID → 星座标签。
+     * NMEA talker ID -> 星座标签。
      * 用 `$GNGGA`（多星座合并）时无法从 talker 反推是哪一颗，因此标成 GNSS 而不是
-     * 随便认领给 BDS —— 星空图上"颜色认错星座"比"颜色是中性灰"更容易误导人。
+     * 随便认领给 BDS，星空图上"颜色认错星座"比"颜色是中性灰"更容易误导人。
      */
     TALKER: { GP: 'GPS', BD: 'BDS', GB: 'BDS', GQ: 'BDS', GL: 'GLO', GA: 'GAL', GN: 'GNSS' },
 
@@ -1082,8 +1082,8 @@
     /**
      * ENU 目标散布图。
      *
-     * ``opts.track``  —— 轨迹折线 ``[{e,n}]``（设备走过的路线），画在目标点之下；
-     * ``opts.marker`` —— 当前时刻的位置标记 ``{e,n}``，拖动时间轴时跟着动。
+     * ``opts.track``，轨迹折线 ``[{e,n}]``（设备走过的路线），画在目标点之下；
+     * ``opts.marker``，当前时刻的位置标记 ``{e,n}``，拖动时间轴时跟着动。
      *
      * 两者与目标点**共用同一个 ENU 基准与比例尺**：基准取当前定位帧，
      * 目标点由像素偏移换算、轨迹由经纬度换算，用的是同一组常数。
@@ -1162,7 +1162,7 @@
       svg.appendChild(svgEl('line', { x1: cx, y1: pad - 8, x2: cx, y2: height - pad + 8, stroke: 'var(--line-2)', 'stroke-width': 1.2 }));
 
       const ax = svgEl('text', { x: width - pad, y: cy - 7, 'text-anchor': 'end', fill: 'var(--fg-4)', 'font-size': 9.5, 'font-family': 'var(--font-mono)' });
-      ax.textContent = 'E →';
+      ax.textContent = 'E ->';
       svg.appendChild(ax);
       const ay = svgEl('text', { x: cx + 6, y: pad - 12, fill: 'var(--fg-4)', 'font-size': 9.5, 'font-family': 'var(--font-mono)' });
       ay.textContent = '↑ N';

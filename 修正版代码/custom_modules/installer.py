@@ -1,27 +1,4 @@
-"""
-把自定义模块安装进 Ultralytics 源码（幂等、带备份、可检查）。
-
-为什么必须改源码？
-  ultralytics/nn/tasks.py 的 parse_model() 里有一个关键分支：
-
-      if m in base_modules:                      # 只有“内置模块”走这里
-          c1, c2 = ch[f], args[0]
-          c2 = make_divisible(min(c2, max_channels) * width, 8)
-          args = [c1, c2, *args[1:]]             # 会把通道数自动补成 (c1, c2, ...)
-      ...
-      else:
-          c2 = ch[f]                             # 未知模块：不补通道，args 原样传入
-
-  也就是说，未注册的自定义模块会把 yaml 里的参数“原样”丢给构造函数，
-  既拿不到正确的 c1，也不会做 width / max_channels 缩放。
-  所以必须把自己的类加入 base_modules（官方的自定义模块做法）。
-
-安装动作（全部幂等，重复执行不会重复插入）：
-  1. 复制 3 个模块文件到 ultralytics/nn/modules/
-  2. 在模块包 __init__.py 末尾追加导入，并扩展 __all__
-  3. 在 tasks.py 的 base_modules 集合中插入 3 个类名
-  4. 在 tasks.py 末尾追加导入语句（让类进入 tasks 的全局命名空间）
-"""
+"""把自定义模块安装进 Ultralytics 源码（幂等、带备份、可检查）。"""
 from __future__ import annotations
 
 import importlib.util
@@ -105,14 +82,7 @@ def _patch_modules_init(ult: Path):
 
 
 def _insert_into_frozenset(src: str, anchor: str, names, count=1):
-    """在 `anchor = frozenset({ ...` 的左花括号后插入若干类名。
-
-    注意：不同 ultralytics 版本的写法不一样，两种都要兼容——
-        base_modules = frozenset(
-            { ... }                                  # 8.4.x
-        repeat_modules = frozenset(  # modules with 'repeat' arguments
-            { ... }                                  # ← frozenset( 和 { 之间夹了注释
-    """
+    """在 `anchor = frozenset({ ...` 的左花括号后插入若干类名。"""
     payload = "".join(f"\n            {n}," for n in names)
     pattern = rf"({re.escape(anchor)}\s*=\s*frozenset\(\s*(?:\#[^\n]*\s*)*\{{)"
     new_src, n = re.subn(pattern, lambda m: m.group(1) + payload, src, count=count)
@@ -133,9 +103,9 @@ def _patch_tasks(ult: Path):
         return
     _backup(tasks)
 
-    # (a) 进 base_modules —— 让框架自动补 c1/c2 并按 width 缩放
+    # (a) 进 base_modules，让框架自动补 c1/c2 并按 width 缩放
     new_src = _insert_into_frozenset(src, "base_modules", CLASS_NAMES)
-    # (b) 进 repeat_modules —— yaml 的 repeats 会被插入构造函数（VoVGSCSP 需要）
+    # (b) 进 repeat_modules，yaml 的 repeats 会被插入构造函数（VoVGSCSP 需要）
     if REPEAT_NAMES:
         new_src = _insert_into_frozenset(new_src, "repeat_modules", REPEAT_NAMES)
 

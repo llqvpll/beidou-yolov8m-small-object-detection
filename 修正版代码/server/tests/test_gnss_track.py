@@ -1,8 +1,4 @@
-"""带时间戳的北斗日志：格式识别、时间索引、按时刻查询。
-
-这套东西是给"单片机写卡 → 事后和视频对齐"这条路线用的：
-日志格式由硬件决定，软件必须容错，所以先锁住"能认几种写法"。
-"""
+"""带时间戳的北斗日志：格式识别、时间索引、按时刻查询。"""
 from datetime import datetime, timezone
 
 import pytest
@@ -63,7 +59,7 @@ def test_hms_uses_day_anchor_for_date():
 
 
 def test_bare_number_is_ticks_not_a_fake_date():
-    """上电毫秒数不能被当成 Unix 时间 —— 那会得到 1970 年的坐标时间。"""
+    """上电毫秒数不能被当成 Unix 时间，那会得到 1970 年的坐标时间。"""
     st = parse_stamped_line(f"123456,{GGA_A}")
     assert st.kind == "ticks"
     assert st.epoch_s is None
@@ -151,10 +147,7 @@ def test_track_relative_time_is_flagged_with_reason(tmp_path):
 
 
 def test_track_preserves_device_tick_intervals(tmp_path):
-    """设备计时器虽然不知道起点，但**间隔是真的**，必须还原成真实节奏。
-
-    全部按"每点 1 秒"铺开的话，回放速度和现场完全对不上。
-    """
+    """设备计时器虽然不知道起点，但间隔是真的，必须还原成真实节奏。"""
     p = _write(tmp_path / "ticks.nmea", [
         f"0,{GGA_A}", f"0,{RMC_A}",
         f"5000,{GGA_B}", f"5000,{RMC_B}",
@@ -162,7 +155,7 @@ def test_track_preserves_device_tick_intervals(tmp_path):
     tr = NmeaTrack.load(p)
     assert tr.absolute is False
     assert tr.t0 == 0.0
-    assert tr.duration_s == pytest.approx(5.0)      # 5000 ms → 5 秒，不是 1 秒
+    assert tr.duration_s == pytest.approx(5.0)      # 5000 ms -> 5 秒，不是 1 秒
 
 
 def test_track_handles_second_based_ticks(tmp_path):
@@ -223,7 +216,7 @@ def test_at_can_disable_interpolation(tmp_path):
 
 
 def test_video_time_with_absolute_origin(tmp_path):
-    """情形一：日志是绝对时间，视频起始时刻已知 → origin 直接取视频起始的 Unix 秒。"""
+    """情形一：日志是绝对时间，视频起始时刻已知 -> origin 直接取视频起始的 Unix 秒。"""
     tr = _track(tmp_path)
     video_start = tr.t0 + 3.0            # 视频从日志起点后 3 秒开始录
     tr.align(video_start)
@@ -233,7 +226,7 @@ def test_video_time_with_absolute_origin(tmp_path):
         tr.points[0]["lat"], abs=1e-9)
     assert tr.at_video_time(10.0, interpolate=False)["lat"] == pytest.approx(
         tr.points[1]["lat"], abs=1e-9)
-    # 视频第 3 秒 = 日志第 6 秒 → 落在两个点之间（60% 处）
+    # 视频第 3 秒 = 日志第 6 秒 -> 落在两个点之间（60% 处）
     mid = tr.at_video_time(3.0)
     a, b = tr.points[0]["lat"], tr.points[1]["lat"]
     assert mid["lat"] == pytest.approx(a + (b - a) * 0.6, abs=1e-6)
@@ -241,7 +234,7 @@ def test_video_time_with_absolute_origin(tmp_path):
 
 
 def test_video_time_with_relative_sync_delta(tmp_path):
-    """情形二：日志是相对时间，靠人工同步点对齐 → 以日志起点为基准微调。"""
+    """情形二：日志是相对时间，靠人工同步点对齐 -> 以日志起点为基准微调。"""
     p = tmp_path / "rel.nmea"
     p.write_text(
         "\n".join([f"0,{GGA_A}", f"0,{RMC_A}", f"10000,{GGA_B}", f"10000,{RMC_B}"]) + "\n",
@@ -339,7 +332,7 @@ def test_gpx_local_offset_time_is_converted(tmp_path):
 
 
 def test_gpx_with_namespace(tmp_path):
-    """带 xmlns 的 GPX 不能被命名空间坑掉——这是最常见的导出格式。"""
+    """带 xmlns 的 GPX 不能被命名空间坑掉，这是最常见的导出格式。"""
     tr = NmeaTrack.load(_write_raw(tmp_path / "ns.gpx", GPX_NS))
     assert tr.count == 2
     assert tr.points[0]["lat"] == pytest.approx(28.1575)
@@ -356,7 +349,7 @@ def test_gpx_without_time_falls_back_to_order(tmp_path):
 
 
 def test_gpx_missing_fields_stay_none(tmp_path):
-    """GPX 里没有卫星数/HDOP/定位质量 —— 一律留 None，绝不编造。"""
+    """GPX 里没有卫星数/HDOP/定位质量，一律留 None，绝不编造。"""
     tr = NmeaTrack.load(_write_raw(tmp_path / "t.gpx", GPX_SIMPLE))
     p = tr.points[0]
     for k in ("satellites_used", "hdop", "vdop", "pdop", "fix_quality", "geoid_sep"):

@@ -1,11 +1,4 @@
-"""
-模块自检脚本：验证 5 个自定义模块 + 损失 + 模型结构能否正确构建与前后向。
-
-用法（在有 torch + ultralytics 的环境里）：
-    python test_modules.py
-
-退出码：全部通过 = 0；有任何 [FAIL] = 1（方便 .bat / 环境验证.py 判断）。
-"""
+"""模块自检脚本：验证 5 个自定义模块 + 损失 + 模型结构能否正确构建与前后向。"""
 import os
 import sys
 
@@ -99,9 +92,9 @@ def main():
 
     print()
     if FAILED:
-        print(f"自检结束 —— {len(FAILED)} 项失败: {', '.join(FAILED)}")
+        print(f"自检结束，{len(FAILED)} 项失败: {', '.join(FAILED)}")
         sys.exit(1)
-    print("自检结束 —— 全部通过")
+    print("自检结束，全部通过")
     sys.exit(0)
 
 

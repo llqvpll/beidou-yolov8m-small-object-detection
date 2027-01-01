@@ -1,8 +1,4 @@
-"""统一日志配置：控制台格式日志 + 可选 JSON 行格式。
-
-关联 ID（request id）由中间件写入 ``logging.LogRecord`` 的 ``request_id``
-属性，便于在日志中串联一次请求的全部轨迹。
-"""
+"""统一日志配置：控制台格式日志 + 可选 JSON 行格式。"""
 from __future__ import annotations
 
 import logging

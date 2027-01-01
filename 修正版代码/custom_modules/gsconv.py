@@ -1,19 +1,4 @@
-"""
-Slim-Neck 模块：GSConv / GSBottleneck / VoVGSCSP
-
-来源：论文《Slim-neck by GSConv: A lightweight-design for real-time detector architectures》
-      官方实现 https://github.com/AlanLi1997/slim-neck-by-gsconv
-      本文件为按论文结构整理的可直接接入 ultralytics 的版本（请按该仓库 LICENSE 使用并引用）。
-
-为什么用它替代 DualConv：
-  - 有正式论文背书，写进盲审报告比自造模块更有说服力；
-  - GSConv 在 Neck 阶段"轻量化 + 保精度"，论文在 20+ 组对比实验中验证；
-  - 与 C2f 同位置可替换（VoVGSCSP 是 C2f 的轻量替代），消融改动干净。
-
-yaml 用法：
-  GSConv    [-1, 1, GSConv,    [<nominal_out>, <k>, <stride>]]   # 非重复模块
-  VoVGSCSP  [-1, 3, VoVGSCSP,  [<nominal_out>]]                  # 重复模块（n 由框架插入）
-"""
+"""Slim-Neck 模块：GSConv / GSBottleneck / VoVGSCSP"""
 import torch
 import torch.nn as nn
 

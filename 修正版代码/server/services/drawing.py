@@ -1,12 +1,4 @@
-"""用 PIL 绘制中文标签的检测框。
-
-对外两个入口：
-  - :func:`draw_detections_bgr` —— 返回画好框的 BGR ndarray（**视频逐帧**用）
-  - :func:`draw_detections`     —— 返回 JPEG 字节（**单图**接口用，内部复用上面那个）
-
-为什么用 PIL 而不是 cv2 的 ``putText``：OpenCV 内置字体不支持中文，
-``putText("行人")`` 会画出一串问号。PIL 加载系统字体（微软雅黑 / 文泉驿 / 苹方）才能正常显示。
-"""
+"""用 PIL 绘制中文标签的检测框。"""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -19,10 +11,7 @@ from .classes import CLASS_COLORS_BGR, CLASSES_ZH
 
 @lru_cache(maxsize=16)
 def _find_font(size: int):
-    """按可用性挑一个支持中文的字体。
-
-    **必须缓存**：视频逐帧调用，每帧都去磁盘探测字体路径会明显拖慢整体吞吐。
-    """
+    """按可用性挑一个支持中文的字体。"""
     candidates = [
         "C:/Windows/Fonts/msyh.ttc",
         "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
@@ -43,10 +32,7 @@ def _find_font(size: int):
 
 
 def draw_detections_bgr(img_bgr: np.ndarray, detections: list[dict], w: int, h: int) -> np.ndarray:
-    """在 BGR 图上画检测框与中文标签，返回同尺寸 BGR 图（不修改入参）。
-
-    :param detections: ``[{class, conf, x1, y1, x2, y2}, ...]``，像素坐标。
-    """
+    """在 BGR 图上画检测框与中文标签，返回同尺寸 BGR 图（不修改入参）。"""
     import cv2
     from PIL import Image, ImageDraw
 
@@ -75,10 +61,7 @@ def draw_detections_bgr(img_bgr: np.ndarray, detections: list[dict], w: int, h: 
 
 
 def draw_detections(img_bgr: np.ndarray, detections: list[dict], w: int, h: int) -> bytes:
-    """单图用：返回 JPEG 字节。
-
-    ``detections`` 为 ``[{class, conf, x1, y1, x2, y2}, ...]``（像素坐标）。
-    """
+    """单图用：返回 JPEG 字节。"""
     import cv2
 
     out = draw_detections_bgr(img_bgr, detections, w, h)

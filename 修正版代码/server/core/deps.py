@@ -1,9 +1,4 @@
-"""依赖注入：把配置 / 单例服务（模型注册表、推理、北斗、任务库）注入路由。
-
-采用模块级懒单例：第一次使用时初始化，进程内复用。
-模型注册表在初始化时会 import ultralytics（较重），因此仅在
-``PRELOAD_MODEL`` 或首次请求时触发。
-"""
+"""依赖注入：把配置 / 单例服务（模型注册表、推理、北斗、任务库）注入路由。"""
 from __future__ import annotations
 
 from ..config import Settings, get_settings

@@ -1,15 +1,5 @@
 # -*- coding: utf-8 -*-
-"""汇总报告用的真实实验数据（全部来自本机可复现产物，不引用任何外部数字）。
-
-产出：`报告数据.json` + 控制台表格。
-
-做三件事：
-  1. 逐个 run 解析 results.csv → best(mAP50) / best_fitness / 末轮 P/R / 轮数
-  2. 逐个权重跑一次 model.val()（VisDrone val 548 张）→ 权威 P/R/mAP + 逐类 AP
-  3. 记录参数量、层数、GFLOPs，供消融表互校
-
-⚠ 一律显式用 Python310；自定义模块需已由 install_custom_modules.py 注册。
-"""
+"""汇总报告用的真实实验数据（全部来自本机可复现产物，不引用任何外部数字）。"""
 from __future__ import annotations
 
 import csv
@@ -121,7 +111,7 @@ def main() -> int:
             "layers": n_l,
             "gflops": gflops,
             # VisDrone images/val 实为 548 张 jpg（目录里另有 548 个 .npy 预处理残留，
-            # `ls | wc -l` 会数成 1096 —— 别拿它当图片数）
+            # `ls | wc -l` 会数成 1096，别拿它当图片数）
             "images": 548,
             "precision": round(float(m.box.mp), 4),
             "recall": round(float(m.box.mr), 4),

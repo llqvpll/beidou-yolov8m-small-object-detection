@@ -1,8 +1,4 @@
-"""可选的 API Key 鉴权（默认关闭）。
-
-开启方式：环境变量 ``APP_ENABLE_AUTH=true`` 且 ``APP_API_KEY=xxx``。
-受保护的写操作（视频提交等）通过依赖 ``require_api_key`` 接入。
-"""
+"""可选的 API Key 鉴权（默认关闭）。"""
 from __future__ import annotations
 
 from fastapi import Header, Request
