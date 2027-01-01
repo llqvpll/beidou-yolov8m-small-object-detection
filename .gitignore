@@ -49,3 +49,11 @@ Thumbs.db
 # ---------- 本机环境 ----------
 .env
 *.local
+
+# ---------- Rust 构建产物 / 本地加速库 ----------
+**/rust_density/target/
+**/server/native/*.dll
+**/server/native/*.so
+**/server/native/*.dylib
+**/server/native/*.pdb
+**/server/native/*.d

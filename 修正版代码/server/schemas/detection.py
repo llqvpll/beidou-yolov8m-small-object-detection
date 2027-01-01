@@ -197,6 +197,11 @@ class CrowdInfo(BaseModel):
     calibrated: bool = False
     thresholds: dict | None = None
     message: str | None = None
+    # ---- 局部人群密度（网格法，Rust 加速；见 services/local_density.py）----
+    local: dict | None = None            # 局部网格/热点明细
+    risk_level: CrowdLevel | None = None  # 全局等级与局部峰值等级取更严重者
+    risk_basis: str | None = None        # global | local_peak
+    alert: bool = False                  # 是否达到「警戒」及以上
 
 
 class CrowdSeries(BaseModel):
@@ -213,6 +218,13 @@ class CrowdSeries(BaseModel):
     thresholds: dict | None = None
     series_count: list[int] = []
     series_density: list[float] = []
+    # ---- 局部峰值（网格热点）随时间的汇总 ----
+    peak_local_density: float | None = None
+    avg_local_density: float | None = None
+    peak_local_level: CrowdLevel | None = None
+    local_alert_frames: int = 0
+    local_alert_ratio: float = 0.0
+    series_local_density: list[float] = []
 
 
 class DetectResponse(BaseModel):

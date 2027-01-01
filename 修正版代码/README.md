@@ -24,6 +24,10 @@
 ├── 显卡检查.py                             # 显卡专项：确认这张卡真能用来训练（含 sm_120 检查）
 ├── KAGGLE.md                               # 上 Kaggle 跑正式训练的操作手册（逐 Cell 可复制）
 ├── 一键运行.bat                            # Windows 一键：装环境 → 下权重 → 打补丁 → 自检 → 训练
+├── rust_density/                           # 局部人群密度 Rust 核心（cdylib，ctypes 调用，人统计之后执行）
+│   ├── src/lib.rs                          #   网格局部密度算法 + C ABI + 单元测试
+│   ├── build.py                            #   一键 cargo build --release 并复制到 server/native/
+│   └── README.md                           #   算法说明 / 构建 / 性能
 └── custom_modules/
     ├── __init__.py
     ├── ema_attention.py                    # 注意力模块（补 BN+SiLU+分组激活）
@@ -330,3 +334,29 @@ else:
 ## 关于结果可复现的提醒
 原代码的 `nc=80` 如果是真实训练配置，则**论文指标可能并非来自这份代码**；修正后请重跑关键实验，确保“论文描述 = 代码 = 权重”三者一致。
 
+
+---
+
+## 局部人群密度（Rust 加速，位于人数统计之后）
+
+`server/services/crowd.py` 原来只用**整帧人数 / 整帧面积**算一个全局密度，会把"角落挤成一团、
+其余空旷"平均掉。现在在人数统计完成后追加了**网格局部密度**（`server/services/local_density.py` + `rust_density/`）：
+
+- 画面按 `cols × rows`（默认 4×4，可用 `APP_CROWD_LOCAL_GRID_COLS/ROWS` 调）切格；
+- 每个人按 **落脚点**（bbox 底边中点）归格：`pedestrian` 记 1、`people` 记 `people_weight`；
+- 每格密度 = 该格人数 / 格面积，**未标定画面面积时只给局部人数、不给假密度**；
+- 取峰值格作为热点并按同一阈值分级；`risk_level` 取「全局等级 / 局部峰值等级」中更严重者。
+
+**为什么用 Rust**：该计算在视频路径要逐帧执行，Python 逐框循环在大框数下偏慢。
+核心算法用 Rust 写成动态库（`rust_density/`，零第三方依赖），Python 通过 `ctypes` 直接调用；
+找不到动态库或加载失败会自动回退到等价的纯 Python 实现，功能不受影响。
+
+```bash
+# 构建 Rust 库（需要 cargo；中文路径安全）
+cd 修正版代码/rust_density
+python build.py            # 产物复制到 server/native/local_density.dll（或 .so/.dylib）
+```
+
+实测（本机 300 框/帧，含 Python 调用与结果组装）：ndarray 输入时 Python 回退约 **338 µs/帧**、Rust 约 **25 µs/帧**（约 13×）；
+视频真实路径的 list 输入下约 **170 µs → 80 µs/帧**（约 2×）。绝对开销都在 0.1ms/帧以内（30fps 预算的 0.5% 以下）。
+详见 `rust_density/README.md`。

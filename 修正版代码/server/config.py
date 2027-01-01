@@ -106,6 +106,10 @@ class Settings(BaseSettings):
     CROWD_WARN: float = 2.0
     CROWD_DANGER: float = 4.0
     CROWD_CURVE_POINTS: int = 300   # 视频密度曲线最多点数（超长视频均匀抽稀）
+    # 局部人群密度（网格法，Rust 加速，见 rust_density/ 与 services/local_density.py）
+    CROWD_LOCAL_ENABLED: bool = True
+    CROWD_LOCAL_GRID_COLS: int = 4  # 横向网格数
+    CROWD_LOCAL_GRID_ROWS: int = 4  # 纵向网格数
 
     # ---- 鉴权（可选，默认关闭）----
     ENABLE_AUTH: bool = False

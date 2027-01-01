@@ -37,7 +37,8 @@
 │   ├── install_custom_modules.py  # 把自定义模块写入 ultralytics 源码（幂等 + 备份）
 │   ├── test_modules.py / 环境验证.py / 显卡检查.py  # 自检 / 排障
 │   ├── KAGGLE.md / 一键运行.bat   # 云 GPU 手册 / Windows 一键
-│   └── server/                 # 生产级推理后端（FastAPI）
+│   ├── server/                 # 生产级推理后端（FastAPI）
+│   └── rust_density/           # 局部人群密度 Rust 核心（人数统计之后执行；ctypes 调用）
 ├── YOLOv8m改进模型_代码优化分析报告.md   # 问题分级清单（P0/P1/P2）+ 修复说明
 ├── 技术分析_北斗YOLOv8m小目标识别辅助系统.md  # 技术分析报告
 ├── 开源项目参考清单.md                    # 参考的开源项目 / 论文

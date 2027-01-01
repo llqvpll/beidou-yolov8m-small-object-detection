@@ -28,6 +28,9 @@
 from __future__ import annotations
 
 import logging
+import math
+
+from .local_density import local_density as _analyze_local
 
 log = logging.getLogger("server.crowd")
 
@@ -70,12 +73,18 @@ def analyze(
     watch: float = 1.0,
     warn: float = 2.0,
     danger: float = 4.0,
+    local_enabled: bool = True,
+    local_cols: int = 4,
+    local_rows: int = 4,
 ) -> dict:
-    """从检测结果统计人群，返回 ``{"count", ..., "density", "level", ...}``。
+    """从检测结果统计人群，返回 ``{"count", ..., "density", "level", "local", ...}``。
 
     :param boxes: ``[(x1, y1, x2, y2, class_id, conf), ...]``（``_parse`` 的输出格式）
     :param area_m2: 画面实际覆盖面积（m²）；与 ``meters_per_px`` 二选一，优先此项
     :param meters_per_px: 比例尺（米/像素）
+    :param local_enabled: 是否在人数统计之后追加**局部密度网格**计算（见 local_density.py）
+    :param local_cols: 局部网格列数（默认 4）
+    :param local_rows: 局部网格行数（默认 4）
     """
     n_ped = 0
     n_ppl = 0
@@ -96,7 +105,13 @@ def analyze(
         x1, y1, x2, y2 = float(b[0]), float(b[1]), float(b[2]), float(b[3])
         box_area += max(0.0, x2 - x1) * max(0.0, y2 - y1)
 
-    weight = float(people_weight) if people_weight and people_weight > 0 else 1.0
+    weight = 1.0
+    try:
+        wf = float(people_weight) if people_weight else 1.0
+        if math.isfinite(wf) and wf > 0:
+            weight = wf
+    except (TypeError, ValueError):
+        weight = 1.0
     total = n_ped + n_ppl * weight
 
     # ---- 面积与密度 ----
@@ -112,6 +127,27 @@ def analyze(
     # ---- 尺度无关的拥挤度参考（无需标定）----
     frame_area = float(width) * float(height)
     occupancy = min(1.0, box_area / frame_area) if frame_area > 0 else 0.0
+
+    # ---- 局部密度（人数统计之后的网格热点分析）----
+    # 全局密度容易被"角落聚集、其余空旷"平均掉；这里按网格算局部密度，
+    # 取峰值格作为热点，给出与全局同口径的分级。
+    local = None
+    if local_enabled:
+        local = _analyze_local(
+            boxes, width, height,
+            area_m2=area,
+            people_weight=weight,
+            watch=watch, warn=warn, danger=danger,
+            cols=local_cols, rows=local_rows,
+        )
+
+    # 风险等级：全局等级与局部峰值等级取更严重者（局部更严重时以局部为准）。
+    risk_level = level
+    risk_basis = "global" if level is not None else None
+    if local is not None and local.get("peak_level") is not None:
+        if level is None or _LEVEL_KEYS.index(local["peak_level"]["key"]) > _LEVEL_KEYS.index(level["key"]):
+            risk_level = local["peak_level"]
+            risk_basis = "local_peak"
 
     msg = None
     if density is None:
@@ -130,6 +166,11 @@ def analyze(
         "calibrated": density is not None,
         "thresholds": {"watch": watch, "warn": warn, "danger": danger},
         "message": msg,
+        # ---- 局部密度（网格法，Rust 加速）----
+        "local": local,
+        "risk_level": risk_level,
+        "risk_basis": risk_basis,
+        "alert": bool(risk_level and risk_level.get("alert")),
     }
 
 
@@ -145,8 +186,15 @@ class FrameSeries:
         self.densities: list[float] = []
         self.peak_level = "normal"
         self.alert_frames = 0
+        # 局部峰值密度（每帧网格里的最大格密度）与对应的等级累计
+        self.local_densities: list[float] = []
+        self.peak_local_level = "normal"
+        self.local_alert_frames = 0
+        self.local_level_seen = False
 
-    def add(self, count: int, density: float | None, level: dict | None) -> None:
+    def add(self, count: int, density: float | None, level: dict | None, *,
+            local_peak_density: float | None = None,
+            local_level: dict | None = None) -> None:
         self.counts.append(int(count))
         if density is not None:
             self.densities.append(float(density))
@@ -156,6 +204,15 @@ class FrameSeries:
                 self.peak_level = key
             if level.get("alert"):
                 self.alert_frames += 1
+        if local_peak_density is not None:
+            self.local_densities.append(float(local_peak_density))
+        if local_level:
+            self.local_level_seen = True
+            lkey = local_level.get("key", "normal")
+            if _LEVEL_KEYS.index(lkey) > _LEVEL_KEYS.index(self.peak_local_level):
+                self.peak_local_level = lkey
+            if local_level.get("alert"):
+                self.local_alert_frames += 1
 
     def _thin(self, seq: list):
         """均匀抽稀到 max_points 个点（保留首尾）。"""
@@ -175,6 +232,11 @@ class FrameSeries:
         avg_count = (sum(self.counts) / n) if n else 0.0
         peak_density = max(self.densities) if self.densities else None
         avg_density = (sum(self.densities) / len(self.densities)) if self.densities else None
+        peak_local_density = max(self.local_densities) if self.local_densities else None
+        avg_local_density = (
+            sum(self.local_densities) / len(self.local_densities)
+            if self.local_densities else None
+        )
 
         return {
             "frames": n,
@@ -191,7 +253,27 @@ class FrameSeries:
             "alert_ratio": round(self.alert_frames / n, 4) if n else 0.0,
             "calibrated": bool(self.densities),
             "thresholds": {"watch": watch, "warn": warn, "danger": danger},
+            # 局部峰值（网格热点）随时间的汇总
+            "peak_local_density": (
+                round(peak_local_density, 3) if peak_local_density is not None else None
+            ),
+            "avg_local_density": (
+                round(avg_local_density, 3) if avg_local_density is not None else None
+            ),
+            "peak_local_level": (
+                {
+                    "key": self.peak_local_level,
+                    "zh": _LEVEL_ZH[self.peak_local_level],
+                    "alert": _ALERT_FROM[self.peak_local_level],
+                }
+                if self.local_level_seen else None
+            ),
+            "local_alert_frames": self.local_alert_frames,
+            "local_alert_ratio": round(self.local_alert_frames / n, 4) if n else 0.0,
             # 供前端画曲线（已抽稀）
             "series_count": self._thin(self.counts),
             "series_density": [round(x, 3) for x in self._thin(self.densities)],
+            "series_local_density": [
+                round(x, 3) for x in self._thin(self.local_densities)
+            ],
         }

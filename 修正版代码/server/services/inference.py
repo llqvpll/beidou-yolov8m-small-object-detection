@@ -144,6 +144,9 @@ class InferenceService:
                 watch=self.settings.CROWD_WATCH,
                 warn=self.settings.CROWD_WARN,
                 danger=self.settings.CROWD_DANGER,
+                local_enabled=self.settings.CROWD_LOCAL_ENABLED,
+                local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
+                local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
             )
 
         return {
@@ -419,8 +422,16 @@ class InferenceService:
                         watch=self.settings.CROWD_WATCH,
                         warn=self.settings.CROWD_WARN,
                         danger=self.settings.CROWD_DANGER,
+                        local_enabled=self.settings.CROWD_LOCAL_ENABLED,
+                        local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
+                        local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
                     )
-                    series.add(c["count"], c["density"], c["level"])
+                    local = c.get("local") or {}
+                    series.add(
+                        c["count"], c["density"], c["level"],
+                        local_peak_density=local.get("peak_density"),
+                        local_level=local.get("peak_level"),
+                    )
 
                 if n:
                     dicts = [

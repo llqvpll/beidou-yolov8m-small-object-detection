@@ -189,6 +189,45 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
 > 注：`original` / `annotated` 仅在请求时显式 `return_original=true` / `draw=true` 才返回
 > **data URL（base64）**，否则为 `null`。前端若只想自己画框，拿 `detections[]` 即可，不必让后端画。
 
+#### 人群密度与**局部密度**（`crowd` 字段，见 `services/crowd.py` / `services/local_density.py`）
+
+`DetectResponse.crowd` 在请求带 `area_m2` 或 `meters_per_px`（标定画面实际面积）时给出密度与分级；
+未标定时只给人数与画面占比，**不给假密度**。在人数统计之后会追加**网格局部密度**（`local`），
+因为全局密度会被"角落聚集、其余空旷"平均掉：
+
+```json
+{
+  "count": 8, "count_pedestrian": 8, "count_people": 0, "people_weight": 1.0,
+  "area_m2": 100.0, "density": 0.08,
+  "level": {"key": "normal", "zh": "正常", "alert": false},
+  "occupancy_ratio": 0.0032, "calibrated": true, "thresholds": {"watch":1.0,"warn":2.0,"danger":4.0},
+  "local": {
+    "engine": "rust", "method": "foot_point_grid",
+    "grid": {"cols": 4, "rows": 4}, "calibrated": true, "cell_area_m2": 6.25,
+    "counts": [[0,0,0,0],[0,0,0,0],[0,0,0,0],[8,0,0,0]],
+    "densities": [[0,0,0,0],[0,0,0,0],[0,0,0,0],[1.28,0,0,0]],
+    "total_weighted": 8.0, "count_pedestrian": 8, "count_people": 0, "peak_count": 8.0, "peak_density": 1.28,
+    "peak_level": {"key": "watch", "zh": "关注", "alert": false},
+    "peak_cell": {"row": 3, "col": 0, "count": 8.0, "density": 1.28,
+                  "bbox_px": [0, 75, 25, 100]},
+    "peak_share": 1.0, "global_density": 0.08, "concentration": 16.0,
+    "occupied_cells": 1, "total_cells": 16,
+    "thresholds": {"watch": 1.0, "warn": 2.0, "danger": 4.0}, "message": null
+  },
+  "risk_level": {"key": "watch", "zh": "关注", "alert": false},
+  "risk_basis": "local_peak",
+  "alert": false
+}
+```
+
+- `local.counts` / `local.densities`：按行优先的 `rows × cols` 网格；`densities` 未标定时为 `null`。
+- 每个人按 **bbox 底边中点（落脚点）** 归格；`pedestrian(0)` 记 1，`people(1)` 记 `people_weight`。
+- `risk_level`：全局等级与局部峰值等级**取更严重者**；`risk_basis` 为 `global` 或 `local_peak`。
+- 视频结果（`/jobs/{id}` 的 `result.stats.crowd`）另有 `peak_local_density` / `peak_local_level` /
+  `local_alert_frames` / `series_local_density` 等局部峰值时序统计。
+- 计算引擎：优先 `server/native/` 下的 Rust 动态库（`rust_density/`，约 13× 快），
+  找不到时自动回退纯 Python 实现，结果一致。
+
 ### 4.3 视频检测（异步任务）
 
 | 方法 | 路径 | 说明 |
@@ -364,6 +403,11 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(→H.264) > mp4v > XVID
 | `APP_METRICS_ENABLED` | `true` | 是否暴露 §4.4 训练指标接口 |
 | `APP_METRICS_COMPARE_GLOB` | `对比_*.txt` | 消融对比文件名（相对 run 目录的上一级） |
 | `APP_VIDEO_CODEC` | `avc1` | 视频输出首选编码器：`avc1`(→H.264，浏览器可播)｜`mp4v`｜`XVID`。不可用会自动降级，见 §4.3 |
+| `APP_CROWD_ENABLED` | `true` | 是否启用人群密度分析 |
+| `APP_CROWD_PEOPLE_WEIGHT` | `1.0` | `people`（密集人群）类每框折算人数 |
+| `APP_CROWD_WATCH/WARN/DANGER` | `1.0/2.0/4.0` | 密度分级阈值（人/m²） |
+| `APP_CROWD_LOCAL_ENABLED` | `true` | 是否在人数统计后计算**局部密度网格**（Rust） |
+| `APP_CROWD_LOCAL_GRID_COLS/ROWS` | `4/4` | 局部网格列数 / 行数 |
 
 **权重解析顺序（`weights_candidates`）**
 
