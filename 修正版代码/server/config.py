@@ -136,6 +136,13 @@ class Settings(BaseSettings):
     # 后端会先试写小样回读校验，不可用则自动降级到候选表里的下一个。
     VIDEO_CODEC: str = "avc1"
 
+    # ---- 视频推理性能 ----
+    # 每 N 帧推理一次（1=逐帧，行为不变）。>1 时中间帧复用上一次检测框，
+    # 静态/慢变场景可显著降低 GPU 占用；检测总数按推理帧统计（见 stats.inferred_frames）。
+    VIDEO_FRAME_STRIDE: int = 1
+    VIDEO_TRACK_REUSE: bool = True      # 跳帧时中间帧是否复用上次检测框（false 则不画框）
+    VIDEO_MAX_CONCURRENT: int = 1       # 同时处理的视频任务数上限，超出的保持 queued 排队
+
     # ---- 权重搜索（默认按 candidates 顺序自动选择，见 weights_candidates）----
     WEIGHTS: str = ""                   # 显式指定权重路径，决定自动加载哪一个（最高优先级）
 

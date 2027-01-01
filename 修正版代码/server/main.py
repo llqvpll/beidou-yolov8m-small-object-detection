@@ -8,12 +8,15 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .config import get_settings
 from .core.deps import get_beidou, get_job_store, get_registry
 from .core.errors import register_exception_handlers
+from .core.telemetry import TelemetryMiddleware, render_prometheus
 from .logging_setup import configure_logging
 from .routers import detect, files, health, jobs, meta, metrics, track, video
 
@@ -97,7 +100,18 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(TelemetryMiddleware)
+    # 静态资源（JS/CSS/HTML）与 JSON 响应超过 1KB 即自动 gzip，省带宽
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
     register_exception_handlers(app)
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics_endpoint() -> PlainTextResponse:
+        """Prometheus 文本格式指标（请求计数 / 耗时）。"""
+        return PlainTextResponse(
+            render_prometheus(),
+            media_type="text/plain; version=0.0.4; charset=utf-8",
+        )
 
     # / 与探针不加前缀
     app.include_router(health.router)

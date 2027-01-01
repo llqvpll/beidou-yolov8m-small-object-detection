@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -158,3 +160,96 @@ def test_run_video_job_defaults_slice_false(tmp_path):
 
     assert fake.kwargs["slice_"] is False
     assert fake.kwargs["crowd_overrides"] is None
+
+
+def _make_concurrency_probe():
+    lock = threading.Lock()
+    state = {"active": 0, "peak": 0}
+
+    class _Fake:
+        def predict_video(self, input_path, output_dir, **kw):
+            with lock:
+                state["active"] += 1
+                state["peak"] = max(state["peak"], state["active"])
+            time.sleep(0.12)
+            with lock:
+                state["active"] -= 1
+            return {
+                "output": None,
+                "stats": {"frames": 1, "total": 0},
+                "codec": "avc1",
+                "container": ".mp4",
+            }
+
+    return _Fake, state
+
+
+def test_video_jobs_respect_concurrency_limit(tmp_path):
+    """同时只允许 VIDEO_MAX_CONCURRENT 个视频任务进入处理，其余保持排队。"""
+    store = _store(tmp_path, VIDEO_MAX_CONCURRENT=1)
+    fake_cls, state = _make_concurrency_probe()
+
+    async def _run():
+        store.create("a", {})
+        store.create("b", {})
+        await asyncio.gather(
+            run_video_job("a", "in.mp4", {}, fake_cls(), store),
+            run_video_job("b", "in.mp4", {}, fake_cls(), store),
+        )
+
+    asyncio.run(_run())
+    assert state["peak"] == 1, f"并发数超过上限：{state['peak']}"
+    assert store.get("a").status == JobStatus.completed
+    assert store.get("b").status == JobStatus.completed
+
+
+def test_video_jobs_overlap_when_limit_allows(tmp_path):
+    """上限为 2 时两个任务可以真正重叠执行（验证信号量未误串行化）。"""
+    store = _store(tmp_path, VIDEO_MAX_CONCURRENT=2)
+    fake_cls, state = _make_concurrency_probe()
+
+    async def _run():
+        store.create("a", {})
+        store.create("b", {})
+        await asyncio.gather(
+            run_video_job("a", "in.mp4", {}, fake_cls(), store),
+            run_video_job("b", "in.mp4", {}, fake_cls(), store),
+        )
+
+    asyncio.run(_run())
+    assert state["peak"] == 2
+    assert store.get("a").status == JobStatus.completed
+    assert store.get("b").status == JobStatus.completed
+
+
+def test_queued_job_stays_queued_while_waiting(tmp_path):
+    """拿不到槽位的任务在等待期间必须仍是 queued，不能提前显示 processing。"""
+    store = _store(tmp_path, VIDEO_MAX_CONCURRENT=1)
+    gate = threading.Event()
+
+    class _SlowFake:
+        def predict_video(self, input_path, output_dir, **kw):
+            gate.wait(timeout=2.0)
+            return {
+                "output": None,
+                "stats": {"frames": 1, "total": 0},
+                "codec": "avc1",
+                "container": ".mp4",
+            }
+
+    async def _run():
+        store.create("a", {})
+        store.create("b", {})
+        task_a = asyncio.create_task(run_video_job("a", "in.mp4", {}, _SlowFake(), store))
+        await asyncio.sleep(0.05)
+        task_b = asyncio.create_task(run_video_job("b", "in.mp4", {}, _SlowFake(), store))
+        await asyncio.sleep(0.05)
+        # a 占着唯一的槽位在跑，b 必须还在排队
+        assert store.get("a").status == JobStatus.processing
+        assert store.get("b").status == JobStatus.queued
+        gate.set()
+        await asyncio.gather(task_a, task_b)
+
+    asyncio.run(_run())
+    assert store.get("a").status == JobStatus.completed
+    assert store.get("b").status == JobStatus.completed

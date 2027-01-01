@@ -369,6 +369,11 @@ class InferenceService:
         total = 0
         frames = 0
         per_frame: list[int] = []
+        stride = max(1, int(self.settings.VIDEO_FRAME_STRIDE))
+        reuse = bool(self.settings.VIDEO_TRACK_REUSE)
+        inferred = 0
+        last_boxes: list | None = None
+        crowd_kw = self._crowd_kwargs(crowd_overrides)
 
         # 人群密度：逐帧累积，最后汇总（含抽稀后的密度曲线）
         eff_mpp = meters_per_px
@@ -379,7 +384,7 @@ class InferenceService:
         crowd_on = bool(self.settings.CROWD_ENABLED)
         series = FrameSeries(max_points=self.settings.CROWD_CURVE_POINTS) if crowd_on else None
         smoother = None
-        if series is not None and self.settings.CROWD_LOCAL_ENABLED:
+        if series is not None and crowd_kw["local_enabled"]:
             smoother = LocalDensitySmoother(
                 alpha=self.settings.CROWD_LOCAL_SMOOTH_ALPHA,
                 confirm=self.settings.CROWD_LOCAL_CONFIRM_FRAMES,
@@ -396,9 +401,9 @@ class InferenceService:
                     "frames": frames,
                     "total": total,
                     "crowd": series.summary(
-                        watch=self.settings.CROWD_WATCH,
-                        warn=self.settings.CROWD_WARN,
-                        danger=self.settings.CROWD_DANGER,
+                        watch=crowd_kw["watch"],
+                        warn=crowd_kw["warn"],
+                        danger=crowd_kw["danger"],
                     ),
                     "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 }
@@ -438,27 +443,36 @@ class InferenceService:
                     break
                 frames += 1
 
-                boxes, _engine = self._predict_auto(model, frame, conf, iou, imgsz, max_det, slice_)
-                n = len(boxes)
-                total += n
-                per_frame.append(n)
-                for (_x1, _y1, _x2, _y2, cid, _cf) in boxes:
-                    if 0 <= cid < n_classes:
-                        class_count[cid] += 1
+                # 跳帧推理：每 stride 帧真正跑一次模型，中间帧复用上次检测框。
+                # 检测总数只按推理帧累加（stats.inferred_frames 记录实际推理次数）。
+                if (frames - 1) % stride == 0 or last_boxes is None:
+                    boxes, _engine = self._predict_auto(
+                        model, frame, conf, iou, imgsz, max_det, slice_)
+                    last_boxes = boxes
+                    inferred += 1
+                    n = len(boxes)
+                    total += n
+                    per_frame.append(n)
+                    for (_x1, _y1, _x2, _y2, cid, _cf) in boxes:
+                        if 0 <= cid < n_classes:
+                            class_count[cid] += 1
+                else:
+                    boxes = last_boxes if reuse else []
+                    n = len(boxes)
 
                 if series is not None:
                     c = analyze_crowd(
                         boxes, w, h,
                         area_m2=area_m2, meters_per_px=eff_mpp,
-                        **self._crowd_kwargs(crowd_overrides),
+                        **crowd_kw,
                     )
                     local = c.get("local") or {}
                     if smoother is not None:
                         sm = smoother.update(
                             local,
-                            watch=self.settings.CROWD_WATCH,
-                            warn=self.settings.CROWD_WARN,
-                            danger=self.settings.CROWD_DANGER,
+                            watch=crowd_kw["watch"],
+                            warn=crowd_kw["warn"],
+                            danger=crowd_kw["danger"],
                         )
                         if sm is not None:
                             lvl = sm.get("peak_level")
@@ -516,6 +530,8 @@ class InferenceService:
         return {
             "total": total,
             "frames": frames,
+            "inferred_frames": inferred,
+            "frame_stride": stride,
             "readback_frames": readback,
             "avg_per_frame": round(total / frames, 2) if frames else 0.0,
             "max_per_frame": max(per_frame) if per_frame else 0,
@@ -528,9 +544,9 @@ class InferenceService:
             "bytes": size,
             "slice": bool(slice_ and self.settings.SLICE_ENABLED),
             "crowd": series.summary(
-                watch=self.settings.CROWD_WATCH,
-                warn=self.settings.CROWD_WARN,
-                danger=self.settings.CROWD_DANGER,
+                watch=crowd_kw["watch"],
+                warn=crowd_kw["warn"],
+                danger=crowd_kw["danger"],
             ) if series is not None else None,
         }
 

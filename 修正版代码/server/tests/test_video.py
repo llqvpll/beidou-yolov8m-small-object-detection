@@ -236,3 +236,72 @@ def test_predict_video_end_to_end(tmp_path):
 
     changed = int((cv2.absdiff(f_in, f_out).sum(axis=2) > 30).sum())
     assert changed > 200, f"输出帧几乎没有改动（{changed} 像素），可能没画框"
+
+
+# ============================ 跳帧推理 ============================ #
+def _build_blank_video(dst: Path, n_frames: int = 7, w: int = 96, h: int = 64) -> Path:
+    import cv2
+
+    fourcc, suffix = next(((f, s) for f, s in _VIDEO_CODECS if _probe_codec(f, s)), _VIDEO_CODECS[0])
+    dst = dst.with_suffix(suffix)
+    wr = cv2.VideoWriter(str(dst), cv2.VideoWriter_fourcc(*fourcc), 10.0, (w, h))
+    if not wr.isOpened():
+        pytest.skip("本机无可用视频编码器")
+    for i in range(n_frames):
+        wr.write(np.full((h, w, 3), 30 + i, dtype=np.uint8))
+    wr.release()
+    return dst
+
+
+def _fake_service(**kw):
+    from types import SimpleNamespace
+
+    from server.services.inference import InferenceService
+
+    s = Settings(**kw)
+    registry = SimpleNamespace(is_real=lambda: True, device="cpu", error=None,
+                               get_model=lambda: None, loaded_variant="v4")
+    beidou = SimpleNamespace(gsd=lambda: (0.0, False, None), info=lambda: {},
+                             geo_map=lambda *a, **k: (None, None))
+    return InferenceService(registry, beidou, s)
+
+
+def test_video_frame_stride_reuses_boxes(tmp_path):
+    """跳帧推理：每 stride 帧才跑一次模型，中间帧复用上次检测框。"""
+    inf = _fake_service(VIDEO_FRAME_STRIDE=3, VIDEO_TRACK_REUSE=True, CROWD_ENABLED=False)
+    calls: list[int] = []
+    boxes = [(10, 10, 40, 50, 0, 0.9)]
+    inf._predict_auto = lambda *a, **k: (calls.append(1), (boxes, "standard"))[1]
+
+    src = _build_blank_video(tmp_path / "src", 7)
+    fourcc, suffix = next(((f, s) for f, s in _VIDEO_CODECS if _probe_codec(f, s)), _VIDEO_CODECS[0])
+    out = tmp_path / f"out{suffix}"
+    st = inf._video_pass(None, src, out, fourcc, 0.25, 0.45, 640, 300, None)
+    if st is None:
+        pytest.skip("本机视频编码器不可用（回读校验未通过）")
+
+    assert st["frames"] == 7
+    assert st["inferred_frames"] == 3      # 第 1 / 4 / 7 帧推理
+    assert st["frame_stride"] == 3
+    assert len(calls) == 3
+    assert st["total"] == 3                # 检测总数只按推理帧累加
+
+
+def test_video_default_stride_infers_every_frame(tmp_path):
+    """默认 stride=1 时保持逐帧推理，行为与之前一致。"""
+    inf = _fake_service(VIDEO_FRAME_STRIDE=1, CROWD_ENABLED=False)
+    calls: list[int] = []
+    boxes = [(10, 10, 40, 50, 0, 0.9)]
+    inf._predict_auto = lambda *a, **k: (calls.append(1), (boxes, "standard"))[1]
+
+    src = _build_blank_video(tmp_path / "src", 5)
+    fourcc, suffix = next(((f, s) for f, s in _VIDEO_CODECS if _probe_codec(f, s)), _VIDEO_CODECS[0])
+    out = tmp_path / f"out{suffix}"
+    st = inf._video_pass(None, src, out, fourcc, 0.25, 0.45, 640, 300, None)
+    if st is None:
+        pytest.skip("本机视频编码器不可用（回读校验未通过）")
+
+    assert st["inferred_frames"] == 5
+    assert st["frame_stride"] == 1
+    assert len(calls) == 5
+    assert st["total"] == 5

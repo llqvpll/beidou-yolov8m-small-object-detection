@@ -26,6 +26,13 @@ class JobStore:
         self._max_items = int(getattr(settings, "JOB_MAX_ITEMS", 200))
         self._ttl_hours = int(getattr(settings, "JOB_TTL_HOURS", 72))
         self._prune_output = bool(getattr(settings, "JOB_PRUNE_OUTPUT", False))
+        # 同时处理的视频任务上限；超出的任务保持 queued 等待，不抢占 GPU/CPU。
+        self._sem = asyncio.Semaphore(
+            max(1, int(getattr(settings, "VIDEO_MAX_CONCURRENT", 1))))
+
+    @property
+    def semaphore(self) -> asyncio.Semaphore:
+        return self._sem
 
     def load(self) -> None:
         if not self._path.exists():
@@ -122,54 +129,59 @@ async def run_video_job(
     inference: InferenceService,
     store: JobStore,
 ) -> None:
-    """后台协程：跑视频推理并更新任务状态。"""
+    """后台协程：跑视频推理并更新任务状态。
+
+    并发上限由 ``store.semaphore`` 控制：拿不到槽位的任务保持 ``queued``，
+    拿到后才置 ``processing``，避免多任务同时抢 GPU/CPU。
+    """
     try:
-        store.update(job_id, status=JobStatus.processing)
+        async with store.semaphore:
+            store.update(job_id, status=JobStatus.processing)
 
-        last = {"t": 0.0, "done": -1}
+            last = {"t": 0.0, "done": -1}
 
-        def progress(done: int, total: int = 0) -> None:
-            # 总帧数由推理侧从视频容器读出（比路由层的预估更准）。
-            # 逐帧写 jobs.json 会造成大量磁盘 IO，这里限到约 2 次/秒；
-            # 首帧与最后一帧始终写入。
-            now = time.monotonic()
-            total_n = total or params.get("frames") or 0
-            if done != total_n and now - last["t"] < 0.5:
-                return
-            last["t"] = now
-            store.update(job_id, progress={"done": done, "total": total_n})
+            def progress(done: int, total: int = 0) -> None:
+                # 总帧数由推理侧从视频容器读出（比路由层的预估更准）。
+                # 逐帧写 jobs.json 会造成大量磁盘 IO，这里限到约 2 次/秒；
+                # 首帧与最后一帧始终写入。
+                now = time.monotonic()
+                total_n = total or params.get("frames") or 0
+                if done != total_n and now - last["t"] < 0.5:
+                    return
+                last["t"] = now
+                store.update(job_id, progress={"done": done, "total": total_n})
 
-        out = await asyncio.to_thread(
-            inference.predict_video,
-            input_path,
-            store.dir / job_id,
-            conf=params.get("conf", 0.25),
-            iou=params.get("iou", 0.45),
-            imgsz=params.get("imgsz", 640),
-            max_det=params.get("max_det", 300),
-            progress_cb=progress,
-            area_m2=params.get("area_m2"),
-            meters_per_px=params.get("meters_per_px"),
-            slice_=params.get("slice", False),
-            crowd_overrides=params.get("crowd"),
-        )
-        video_url = None
-        if out["output"]:
-            fname = Path(out["output"]).name
-            video_url = f"/api/v1/files/{job_id}/{fname}"
-        store.update(
-            job_id,
-            status=JobStatus.completed,
-            progress={"done": out["stats"]["frames"], "total": out["stats"]["frames"]},
-            result={
-                "video_url": video_url,
-                "stats": out["stats"],
-                "codec": out.get("codec"),
-                "container": out.get("container"),
-            },
-        )
-        log.info("视频任务完成 %s：%s 帧 / %s 目标 / %s",
-                 job_id, out["stats"]["frames"], out["stats"]["total"], out.get("codec"))
+            out = await asyncio.to_thread(
+                inference.predict_video,
+                input_path,
+                store.dir / job_id,
+                conf=params.get("conf", 0.25),
+                iou=params.get("iou", 0.45),
+                imgsz=params.get("imgsz", 640),
+                max_det=params.get("max_det", 300),
+                progress_cb=progress,
+                area_m2=params.get("area_m2"),
+                meters_per_px=params.get("meters_per_px"),
+                slice_=params.get("slice", False),
+                crowd_overrides=params.get("crowd"),
+            )
+            video_url = None
+            if out["output"]:
+                fname = Path(out["output"]).name
+                video_url = f"/api/v1/files/{job_id}/{fname}"
+            store.update(
+                job_id,
+                status=JobStatus.completed,
+                progress={"done": out["stats"]["frames"], "total": out["stats"]["frames"]},
+                result={
+                    "video_url": video_url,
+                    "stats": out["stats"],
+                    "codec": out.get("codec"),
+                    "container": out.get("container"),
+                },
+            )
+            log.info("视频任务完成 %s：%s 帧 / %s 目标 / %s",
+                     job_id, out["stats"]["frames"], out["stats"]["total"], out.get("codec"))
     except Exception as e:  # noqa: BLE001
         log.exception("视频任务失败 %s", job_id)
         store.update(job_id, status=JobStatus.failed, error=str(e))

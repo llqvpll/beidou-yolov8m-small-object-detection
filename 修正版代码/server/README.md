@@ -333,6 +333,17 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 
 淘汰在每次落盘前执行，因此任务库与 `jobs.json` 体积长期有界，不会因任务累积而越写越慢。
 
+视频性能：跳帧复用与并发限流
+
+| 配置 | 默认 | 说明 |
+|------|------|------|
+| `APP_VIDEO_FRAME_STRIDE` | 1 | 每 N 帧推理一次（1=逐帧，行为不变）；>1 时中间帧复用上一次检测框，静态/慢变场景省 GPU。`stats.inferred_frames` 记录实际推理次数，`stats.frame_stride` 回显步长 |
+| `APP_VIDEO_TRACK_REUSE` | true | 跳帧时中间帧是否复用上次检测框；false 则中间帧不画框 |
+| `APP_VIDEO_MAX_CONCURRENT` | 1 | 同时处理的视频任务数上限；超出的任务保持 `queued` 排队，拿到槽位才置 `processing` |
+
+> 跳帧时 `stats.total` 与 `class_count` 只按推理帧累加（避免同一检测重复计数）；
+> 人群密度曲线仍逐帧写入（中间帧用复用框计算），不影响曲线连续性。
+
 ### 4.4 训练指标（论文数据直出）
 
 把「已加载权重」所属训练产物目录只读解析出来，供前端展示真实收敛曲线与消融对比，前端不再硬编码任何指标，模型换了指标就跟着换。
@@ -387,6 +398,18 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 - 权重不在标准产物目录（如手放的单文件）时 `available:false` 并给出 `reason`，接口不报错。
 - `artifact` 走文件名白名单 + 路径穿越校验，`../` 与不存在文件均返回 `404`。
 - 结果带内存缓存（训练产物不会中途变化），`MetricsService.snapshot(force=True)` 可强制刷新。
+
+### 4.5 运行指标与响应压缩
+
+| 项 | 说明 |
+|----|------|
+| `GET /metrics` | Prometheus 文本格式（`text/plain; version=0.0.4`），零依赖。暴露 `bds_http_requests_total{method,path,status}` 与 `bds_http_request_duration_seconds_sum/_count{method,path,status}` |
+| 标签基数 | `path` 取路由模板（如 `/status`、`/detect`、`/detect/json`），未匹配路由归一为 `other`，不含 job_id 等参数值 |
+| 响应压缩 | 全局 `GZipMiddleware`：带 `Accept-Encoding: gzip` 时自动压缩静态 JS/CSS/HTML 与较大 JSON |
+
+```bash
+curl -s http://127.0.0.1:8000/metrics
+```
 
 ---
 
