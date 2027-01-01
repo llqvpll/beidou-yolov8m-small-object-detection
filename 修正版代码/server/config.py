@@ -116,8 +116,6 @@ class Settings(BaseSettings):
     CROWD_AUTO_GSD: bool = True
     CROWD_PERSON_WIDTH_M: float = 0.45
     CROWD_AUTO_GSD_MIN_BOXES: int = 8
-    CROWD_AUTO_GSD_BANDS: int = 16        # 按行估算 GSD 的横带数
-    CROWD_AUTO_GSD_MIN_PER_BAND: int = 3  # 每带至少需要的行人框数
     CROWD_AUTO_GSD_BANDS: int = 16      # 按行估算 GSD 的横带数
     CROWD_AUTO_GSD_MIN_PER_BAND: int = 3  # 每带至少需要的行人框数
 
@@ -127,6 +125,11 @@ class Settings(BaseSettings):
 
     # ---- 输出目录（视频结果 / 任务落盘）----
     OUTPUT_DIR: Path = ROOT / "server" / "output"
+
+    # ---- 任务库（视频任务持久化，避免 jobs.json 无限增长）----
+    JOB_MAX_ITEMS: int = 200       # 任务库最多保留条数；超出按创建时间淘汰最旧的已结束任务
+    JOB_TTL_HOURS: int = 72        # 已完成/失败任务保留时长（小时）；0 表示不按时间过期
+    JOB_PRUNE_OUTPUT: bool = False # 淘汰任务时是否连带删除其输出目录（默认保留结果文件）
 
     # ---- 视频输出 ----
     # 首选编码器：avc1(H.264，浏览器 <video> 可直接播放) | mp4v | XVID。

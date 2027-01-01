@@ -4,8 +4,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import shutil
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from ..config import Settings
@@ -22,6 +23,9 @@ class JobStore:
         self._path = self.dir / "jobs.json"
         self._jobs: dict[str, VideoJob] = {}
         self._tasks: dict[str, asyncio.Task] = {}
+        self._max_items = int(getattr(settings, "JOB_MAX_ITEMS", 200))
+        self._ttl_hours = int(getattr(settings, "JOB_TTL_HOURS", 72))
+        self._prune_output = bool(getattr(settings, "JOB_PRUNE_OUTPUT", False))
 
     def load(self) -> None:
         if not self._path.exists():
@@ -30,17 +34,52 @@ class JobStore:
             data = json.loads(self._path.read_text(encoding="utf-8"))
             for j in data:
                 self._jobs[j["job_id"]] = VideoJob(**j)
+            # 启动即修剪内存中的过期/超量记录（不写盘，留待下次 create/update 落盘）
+            self._prune()
         except Exception as e:  # noqa: BLE001
             log.warning("任务库加载失败（忽略）：%s", e)
 
     def _persist(self) -> None:
+        # 先淘汰过期/超量的已结束任务，保持 jobs.json 有界，避免全量重写越来越大。
+        self._prune()
         try:
-            self._path.write_text(
-                json.dumps([j.model_dump() for j in self._jobs.values()], default=str),
-                encoding="utf-8",
-            )
+            payload = json.dumps([j.model_dump() for j in self._jobs.values()], default=str)
+            # 原子写：先写临时文件再替换，避免进程中途崩溃把任务库写成半个 JSON。
+            tmp = self._path.with_name(self._path.name + ".tmp")
+            tmp.write_text(payload, encoding="utf-8")
+            tmp.replace(self._path)
         except Exception as e:  # noqa: BLE001
             log.warning("任务库持久化失败：%s", e)
+
+    def _prune(self) -> int:
+        """淘汰过期 / 超量的已结束任务（进行中 / 排队中的任务永不淘汰）。返回删除条数。"""
+        finished = [j for j in self._jobs.values()
+                    if j.status in (JobStatus.completed, JobStatus.failed)]
+        removed: list[VideoJob] = []
+
+        if self._ttl_hours > 0:
+            cutoff = datetime.now(timezone.utc) - timedelta(hours=self._ttl_hours)
+            for j in finished:
+                ts = j.updated_at or j.created_at
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+                if ts <= cutoff:
+                    removed.append(j)
+
+        if self._max_items > 0:
+            over = len(self._jobs) - len(removed) - self._max_items
+            if over > 0:
+                removed_ids = {j.job_id for j in removed}
+                rest = sorted((j for j in finished if j.job_id not in removed_ids),
+                              key=lambda j: j.created_at)
+                removed.extend(rest[:over])
+
+        for j in removed:
+            self._jobs.pop(j.job_id, None)
+            self._tasks.pop(j.job_id, None)
+            if self._prune_output:
+                shutil.rmtree(self.dir / j.job_id, ignore_errors=True)
+        return len(removed)
 
     def create(self, job_id: str, params: dict) -> VideoJob:
         now = datetime.now(timezone.utc)
@@ -111,6 +150,8 @@ async def run_video_job(
             progress_cb=progress,
             area_m2=params.get("area_m2"),
             meters_per_px=params.get("meters_per_px"),
+            slice_=params.get("slice", False),
+            crowd_overrides=params.get("crowd"),
         )
         video_url = None
         if out["output"]:

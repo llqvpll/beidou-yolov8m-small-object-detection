@@ -48,6 +48,7 @@ class InferenceService:
         return_original: bool = False,
         area_m2: float | None = None,
         meters_per_px: float | None = None,
+        crowd_overrides: dict | None = None,
     ) -> dict:
         """图像检测。"""
         # demo 模式：优雅降级
@@ -78,39 +79,19 @@ class InferenceService:
         async with self._sem:
             result = await asyncio.to_thread(
                 self._detect_sync, image_bytes, conf, iou, imgsz, max_det, slice_, draw,
-                return_original, area_m2, meters_per_px,
+                return_original, area_m2, meters_per_px, crowd_overrides,
             )
         return result
 
     def _detect_sync(self, image_bytes, conf, iou, imgsz, max_det, slice_, draw, return_original,
-                     area_m2: float | None = None, meters_per_px: float | None = None) -> dict:
+                     area_m2: float | None = None, meters_per_px: float | None = None,
+                     crowd_overrides: dict | None = None) -> dict:
         t0 = time.perf_counter()
         img = decode_image(image_bytes)
         h, w = img.shape[:2]
         model = self.registry.get_model()
 
-        engine = "standard"
-        if slice_ and self.settings.SLICE_ENABLED:
-            # 优先按配置选择 sahi；任何失败都回退到自带切片，再回退标准推理
-            if self.settings.SLICE_ENGINE == "sahi":
-                try:
-                    boxes = self._predict_sahi(model, img, conf, iou, imgsz)
-                    engine = "sahi"
-                except Exception as e:  # noqa: BLE001
-                    log.warning("sahi 切片失败，回退内置切片: %s", e)
-                    boxes = None
-            else:
-                boxes = None
-            if engine == "standard" or boxes is None:
-                try:
-                    boxes = self._predict_slice(model, img, conf, iou, imgsz)
-                    engine = "slice"
-                except Exception as e:  # noqa: BLE001
-                    log.warning("内置切片失败，回退标准推理: %s", e)
-                    boxes = self._predict_standard(model, img, conf, iou, imgsz, max_det)
-                    engine = "standard"
-        else:
-            boxes = self._predict_standard(model, img, conf, iou, imgsz, max_det)
+        boxes, engine = self._predict_auto(model, img, conf, iou, imgsz, max_det, slice_)
 
         dets = self._to_detections(boxes, w, h)
         annotated = None
@@ -136,16 +117,7 @@ class InferenceService:
             crowd = analyze_crowd(
                 boxes, w, h,
                 area_m2=area_m2, meters_per_px=eff_mpp,
-                people_weight=self.settings.CROWD_PEOPLE_WEIGHT,
-                watch=self.settings.CROWD_WATCH,
-                warn=self.settings.CROWD_WARN,
-                danger=self.settings.CROWD_DANGER,
-                local_enabled=self.settings.CROWD_LOCAL_ENABLED,
-                local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
-                local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
-                auto_gsd=self.settings.CROWD_AUTO_GSD,
-                person_width_m=self.settings.CROWD_PERSON_WIDTH_M,
-                min_gsd_boxes=self.settings.CROWD_AUTO_GSD_MIN_BOXES,
+                **self._crowd_kwargs(crowd_overrides),
             )
 
         return {
@@ -155,6 +127,51 @@ class InferenceService:
             "device": self.registry.device, "engine": engine,
             "beidou": self.beidou.info(), "message": None, "elapsed_ms": round(elapsed, 1),
         }
+
+    # ----------------------------- 统一推理入口 ----------------------------- #
+    def _predict_auto(self, model, img, conf, iou, imgsz, max_det, slice_):
+        """按需切片（sahi 优先、内置兜底），任何失败都回退标准推理。图片与视频共用。
+
+        返回 ``(boxes, engine)``，engine ∈ {standard, slice, sahi}。
+        """
+        if slice_ and self.settings.SLICE_ENABLED:
+            if self.settings.SLICE_ENGINE == "sahi":
+                try:
+                    return self._predict_sahi(model, img, conf, iou, imgsz), "sahi"
+                except Exception as e:  # noqa: BLE001
+                    log.warning("sahi 切片失败，回退内置切片: %s", e)
+            try:
+                return self._predict_slice(model, img, conf, iou, imgsz), "slice"
+            except Exception as e:  # noqa: BLE001
+                log.warning("内置切片失败，回退标准推理: %s", e)
+        return self._predict_standard(model, img, conf, iou, imgsz, max_det), "standard"
+
+    # ----------------------------- 人群密度参数 ----------------------------- #
+    def _crowd_kwargs(self, overrides: dict | None = None) -> dict:
+        """组装传给 ``crowd.analyze`` 的关键字参数：默认取全局配置，被请求级覆盖。
+
+        请求级只覆盖显式给出（非 ``None``）的键，其余沿用全局，便于前端按需微调
+        网格密度 / 自动 GSD 等，而不必改动服务端环境变量。
+        """
+        s = self.settings
+        kw = {
+            "people_weight": s.CROWD_PEOPLE_WEIGHT,
+            "watch": s.CROWD_WATCH,
+            "warn": s.CROWD_WARN,
+            "danger": s.CROWD_DANGER,
+            "local_enabled": s.CROWD_LOCAL_ENABLED,
+            "local_cols": s.CROWD_LOCAL_GRID_COLS,
+            "local_rows": s.CROWD_LOCAL_GRID_ROWS,
+            "auto_gsd": s.CROWD_AUTO_GSD,
+            "person_width_m": s.CROWD_PERSON_WIDTH_M,
+            "min_gsd_boxes": s.CROWD_AUTO_GSD_MIN_BOXES,
+            "gsd_bands": s.CROWD_AUTO_GSD_BANDS,
+            "gsd_min_per_band": s.CROWD_AUTO_GSD_MIN_PER_BAND,
+        }
+        for k, v in (overrides or {}).items():
+            if v is not None and k in kw:
+                kw[k] = v
+        return kw
 
     # ----------------------------- 标准推理 ----------------------------- #
     def _predict_standard(self, model, img, conf, iou, imgsz, max_det):
@@ -272,6 +289,8 @@ class InferenceService:
         progress_cb=None,
         area_m2: float | None = None,
         meters_per_px: float | None = None,
+        slice_: bool = False,
+        crowd_overrides: dict | None = None,
     ) -> dict:
         """逐帧检测并写出标注视频。"""
         if not self.registry.is_real():
@@ -291,6 +310,7 @@ class InferenceService:
                     model, input_path, out_path, fourcc,
                     conf, iou, imgsz, max_det, progress_cb,
                     area_m2=area_m2, meters_per_px=meters_per_px,
+                    slice_=slice_, crowd_overrides=crowd_overrides,
                 )
             except Exception as e:  # noqa: BLE001
                 log.warning("视频编码器 %s 失败：%s", fourcc, e)
@@ -326,6 +346,8 @@ class InferenceService:
         progress_cb,
         area_m2: float | None = None,
         meters_per_px: float | None = None,
+        slice_: bool = False,
+        crowd_overrides: dict | None = None,
     ) -> dict | None:
         """跑一遍逐帧推理并写出，返回 stats；回读校验不通过返回 ``None``。"""
         import cv2
@@ -416,10 +438,7 @@ class InferenceService:
                     break
                 frames += 1
 
-                boxes = self._parse(model.predict(
-                    frame, conf=conf, iou=iou, imgsz=imgsz, max_det=max_det,
-                    device=self.registry.device, verbose=False,
-                ))
+                boxes, _engine = self._predict_auto(model, frame, conf, iou, imgsz, max_det, slice_)
                 n = len(boxes)
                 total += n
                 per_frame.append(n)
@@ -431,18 +450,7 @@ class InferenceService:
                     c = analyze_crowd(
                         boxes, w, h,
                         area_m2=area_m2, meters_per_px=eff_mpp,
-                        people_weight=self.settings.CROWD_PEOPLE_WEIGHT,
-                        watch=self.settings.CROWD_WATCH,
-                        warn=self.settings.CROWD_WARN,
-                        danger=self.settings.CROWD_DANGER,
-                        local_enabled=self.settings.CROWD_LOCAL_ENABLED,
-                        local_cols=self.settings.CROWD_LOCAL_GRID_COLS,
-                        local_rows=self.settings.CROWD_LOCAL_GRID_ROWS,
-                        auto_gsd=self.settings.CROWD_AUTO_GSD,
-                        person_width_m=self.settings.CROWD_PERSON_WIDTH_M,
-                        min_gsd_boxes=self.settings.CROWD_AUTO_GSD_MIN_BOXES,
-                        gsd_bands=self.settings.CROWD_AUTO_GSD_BANDS,
-                        gsd_min_per_band=self.settings.CROWD_AUTO_GSD_MIN_PER_BAND,
+                        **self._crowd_kwargs(crowd_overrides),
                     )
                     local = c.get("local") or {}
                     if smoother is not None:
@@ -518,6 +526,7 @@ class InferenceService:
             "codec": codec,
             "requested_codec": fourcc,
             "bytes": size,
+            "slice": bool(slice_ and self.settings.SLICE_ENABLED),
             "crowd": series.summary(
                 watch=self.settings.CROWD_WATCH,
                 warn=self.settings.CROWD_WARN,

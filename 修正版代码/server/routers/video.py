@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from ..config import Settings, get_settings
-from ..core.deps import get_inference, get_job_store
+from ..core.deps import crowd_form_overrides, get_inference, get_job_store
 from ..core.errors import ModelNotReadyError, PayloadTooLargeError
 from ..core.security import require_api_key
 from ..schemas.video import CreateVideoResponse, JobStatus
@@ -28,6 +28,7 @@ async def create_video(
     slice: bool = Form(False),
     area_m2: float | None = Form(None),       # 画面实际覆盖面积（m²），用于逐帧人群密度
     meters_per_px: float | None = Form(None),  # 或比例尺（米/像素）
+    crowd: dict = Depends(crowd_form_overrides),  # 人群密度 / 局部密度可选覆盖
     inference: InferenceService = Depends(get_inference),
     store: JobStore = Depends(get_job_store),
     settings: Settings = Depends(get_settings),
@@ -51,6 +52,8 @@ async def create_video(
     params = {
         "conf": conf, "iou": iou, "imgsz": imgsz, "max_det": max_det, "slice": slice,
         "area_m2": area_m2, "meters_per_px": meters_per_px,
+        # 只持久化显式给出的覆盖项，保持 params 干净；None 由推理侧回退全局配置
+        "crowd": {k: v for k, v in crowd.items() if v is not None},
     }
     store.create(job_id, params)
 

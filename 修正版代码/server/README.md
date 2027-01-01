@@ -145,18 +145,32 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
 | `draw` | bool | `false` | 是否返回服务端绘制图（`annotated`） |
 | `strict` | bool | `false` | `true` 时演示模式返回 `503` 而非降级 |
 | `return_original` | bool | `false` | 是否回显原图（`original`） |
+| `area_m2` | float |：| 画面实际覆盖面积（m²），用于算人群密度 |
+| `meters_per_px` | float |：| 或比例尺（米/像素）；与 `area_m2` 二选一 |
+| 人群密度覆盖项 | 见下 |：| `local_enabled` / `local_cols` / `local_rows` / `auto_gsd` / `person_width_m` / `min_gsd_boxes` / `gsd_bands` / `gsd_min_per_band` |
+
+**人群密度请求级覆盖**（`/detect`、`/detect/json`、`/detect/batch`、`/video` 通用）
+
+以上 8 个字段全部可选，键名与 `crowd.analyze` 的关键字参数一致。**不传或传 `null` 时沿用服务端全局配置**
+（`APP_CROWD_*`），显式给出时只覆盖该次请求，例如临时把网格加密到 8×6、关掉自动 GSD：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/detect \
+  -F "file=@frame.jpg" -F "local_cols=8" -F "local_rows=6" -F "auto_gsd=false"
+```
 
 #### POST `/api/v1/detect/json`  （JSON body，程序化 / 摄像头逐帧用）
 
 ```json
 { "image": "data:image/jpeg;base64,....", "conf":0.25, "iou":0.45,
   "imgsz":640, "max_det":300, "slice":false, "draw":false,
-  "strict":false, "return_original":false }
+  "strict":false, "return_original":false,
+  "local_cols":8, "local_rows":6, "auto_gsd":false }
 ```
 
 #### POST `/api/v1/detect/batch`  （多图，最多 16 张）
 
-`files: file[]` + `conf,iou,imgsz,max_det,slice`（表单）。
+`files: file[]` + `conf,iou,imgsz,max_det,slice`（表单），人群密度覆盖项同样支持。
 响应：`{ "count":int, "results":[ { "filename":str, ...DetectResponse } ] }`
 
 `DetectResponse`（三个检测接口通用）
@@ -249,7 +263,8 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
 | GET | `/api/v1/files/{job_id}/{filename}` | 获取结果视频文件 |
 
 提交流程
-1. `POST /api/v1/video`（表单：`file` 视频，`conf,iou,imgsz,max_det,slice`）-> `202`：
+1. `POST /api/v1/video`（表单：`file` 视频，`conf,iou,imgsz,max_det,slice`，
+   以及 `area_m2`/`meters_per_px` 与人群密度请求级覆盖项）-> `202`：
    ```json
    { "job_id":"a1b2c3d4e5f6", "status":"queued",
      "status_url":"/api/v1/jobs/a1b2c3d4e5f6",
@@ -257,6 +272,8 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
    ```
    - 若 `APP_ENABLE_AUTH=true`，需带请求头 `X-API-Key: <APP_API_KEY>`。
    - 演示模式下返回 `503 MODEL_NOT_READY`（不支持视频推理）。
+   - `slice=true` 会对**每一帧**走切片推理（小目标更稳，但耗时显著上升）；
+     是否真正生效受 `APP_SLICE_ENABLED` 控制，结果 `stats.slice` 会如实回报。
 2. 前端轮询 `GET /api/v1/jobs/{job_id}`，直至 `status:"completed"`：
    ```json
    {
@@ -304,6 +321,17 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 > 导致 `Path.exists()` 为 False 而 cv2 自己还能读到），校验通过后再 `shutil.move` 到最终位置。
 > >另外：输出体积偏大（720p/30fps 约 26 Mbps，21 秒 -> 约 70 MB）。OpenCV 没有暴露码率/CRF 控制
 > （实测 `VIDEOWRITER_PROP_QUALITY` 各档体积完全一致），要压体积只能外接 `ffmpeg` 重编码。
+
+任务库（`output/jobs.json`）有界与原子写
+
+| 机制 | 配置 | 说明 |
+|------|------|------|
+| 条数上限 | `APP_JOB_MAX_ITEMS`（默认 200） | 超出时按创建时间淘汰最旧的**已结束**任务；排队中 / 进行中的任务永不淘汰 |
+| 时间过期 | `APP_JOB_TTL_HOURS`（默认 72，0 关闭） | 已完成 / 失败任务超过保留时长后淘汰 |
+| 连带清理 | `APP_JOB_PRUNE_OUTPUT`（默认 false） | 淘汰任务时是否一并删除其输出目录；默认只清任务记录、保留结果视频 |
+| 原子写 | — | 先写 `jobs.json.tmp` 再 `replace`，进程中途崩溃不会把任务库写成半个 JSON |
+
+淘汰在每次落盘前执行，因此任务库与 `jobs.json` 体积长期有界，不会因任务累积而越写越慢。
 
 ### 4.4 训练指标（论文数据直出）
 
