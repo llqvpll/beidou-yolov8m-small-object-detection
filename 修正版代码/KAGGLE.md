@@ -86,7 +86,7 @@ cd D:/datasets/VisDrone
 
 ```python
 # Kaggle 镜像自带 torch，这里只补 ultralytics，并锁定版本与本机一致
-!pip install -q ultralytics==8.4.147
+!pip install -q ultralytics==8.4.148
 import ultralytics, torch
 print('ultralytics', ultralytics.__version__)
 print('torch', torch.__version__, '| cuda:', torch.cuda.is_available())
@@ -211,7 +211,7 @@ shutil.make_archive('/kaggle/working/results_all', 'zip', '/kaggle/working/runs'
 | `ValueError: Invalid CUDA 'device=0' requested` | 没开 Accelerator。Settings -> Accelerator 选 GPU |
 | `Add Input` 开了但仍 `ModuleNotFoundError` | 自定义模块补丁没打。先跑 `install_custom_modules.py`，改完源码需要新进程才能生效 |
 | `No labels found` 或 mAP 恒为 0 | `VisDrone.yaml` 的 `path:` 没指对，或数据集不是 YOLO 格式 -> 先跑 `visdrone2yolo.py` |
-| `[ERROR] ... repeat_modules` | `install_custom_modules.py` 没跑到。ultralytics 版本不对就退回 `8.4.147` |
+| `[ERROR] ... repeat_modules` | `install_custom_modules.py` 没跑到。ultralytics 版本不对就退回 `8.4.148` |
 | 磁盘满 / 会话被 kill | Kaggle `/kaggle/working` 只有 20GB。跑完一个变体就删掉中间产物（`train_batch*.jpg`、`epoch*.pt`） |
 | 一断网就崩 | Kaggle 开了 Internet 后，长训练中途断网会让 `results.csv` 写入失败。关键结果勤 `make_archive` |
 

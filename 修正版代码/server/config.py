@@ -115,6 +115,7 @@ class Settings(BaseSettings):
     # 无标定时按行人框尺寸自动估算 GSD（肩宽约 0.45m / 行人框宽度中位数）
     CROWD_AUTO_GSD: bool = True
     CROWD_PERSON_WIDTH_M: float = 0.45
+    CROWD_PERSON_HEIGHT_M: float = 1.65  # 身高先验：宽度不可靠时兜底估算 GSD
     CROWD_AUTO_GSD_MIN_BOXES: int = 8
     CROWD_AUTO_GSD_BANDS: int = 16      # 按行估算 GSD 的横带数
     CROWD_AUTO_GSD_MIN_PER_BAND: int = 3  # 每带至少需要的行人框数

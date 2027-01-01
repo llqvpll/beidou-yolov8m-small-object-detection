@@ -24,7 +24,9 @@
 ├── 显卡检查.py                             # 显卡专项：确认这张卡真能用来训练（含 sm_120 检查）
 ├── KAGGLE.md                               # 上 Kaggle 跑正式训练的操作手册（逐 Cell 可复制）
 ├── 一键运行.bat                            # Windows 一键：装环境 -> 下权重 -> 打补丁 -> 自检 -> 训练
-├── 启动应用.bat                            # 双击启动桌面应用（独立窗口，含后端）
+├── 首次安装.bat                            # 创建项目内 .venv 并安装服务端依赖（桌面应用首次使用）
+├── 启动应用.bat                            # 双击启动桌面应用（独立窗口，含后端；优先用 .venv）
+├── export_model.py                         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
 ├── server/                                 # 生产级推理后端（FastAPI）+ 前端 + 桌面启动器 + 测试
 ├── rust_density/                           # 局部人群密度 Rust 核心（cdylib，ctypes 调用，人统计之后执行）
 │   ├── src/lib.rs                          #   网格局部密度算法 + C ABI + 单元测试
@@ -51,7 +53,7 @@
 
 ## 怎么跑
 ```bash
-pip install ultralytics                # 建议 8.1.x ~ 8.4.x（已在 8.4.147 上逐行核对）
+pip install ultralytics                # 建议 8.1.x ~ 8.4.x（已在 8.4.148 上逐行核对）
 python install_custom_modules.py       # 1) 把自定义模块写进 ultralytics（只需一次）
 # 关掉当前 Python 进程，重新开一个终端
 python test_modules.py                 # 2) 自检：形状 / 损失 / 建模
@@ -64,9 +66,24 @@ python train_v8.py --variant v4 --name visdrone_v4
 ```
 > 嫌麻烦直接双击 `一键运行.bat`，它会自动找 Python、装 ultralytics、打补丁、自检、再让你选变体开训。
 >
-> 只想用界面（不训练）：双击 **`启动应用.bat`**，或运行 `python server/desktop.py`，会打开独立应用窗口（PWA 安装、自动估算面积、局部密度热力图等见 `server/README.md`）。
+> 只想用界面（不训练）：首次先双击 `首次安装.bat`（建项目内 `.venv` 并安装 `server/requirements.txt`），
+> 之后双击 **`启动应用.bat`**（或运行 `python server/desktop.py`）即可打开独立应用窗口（PWA 安装、自动估算面积、局部密度热力图等见 `server/README.md`）。
 > `install_custom_modules.py` 会备份原文件为 `*.bak`，并且可以重复执行不会重复插入。
 > 若中途想还原：把 `ultralytics/nn/tasks.py.bak`、`ultralytics/nn/modules/__init__.py.bak` 覆盖回去即可。
+
+## 模型导出（ONNX / TensorRT）
+训练完的权重可以直接导出为部署格式（导出前需已运行 `install_custom_modules.py`）：
+
+```bash
+python export_model.py --weights C:/yolo_runs/train/visdrone_v4/weights/best.pt --format onnx --simplify
+python export_model.py --weights ... --format onnx --half --dynamic
+python export_model.py --weights ... --format engine --device 0      # TensorRT（需 GPU）
+```
+
+- 默认导出到 `<权重目录>/export/`，可用 `--out` 指定；
+- 导出后用环境变量 `APP_WEIGHTS` 指向导出文件，服务端会自动用对应后端加载；
+- TensorRT engine 与导出机器的 GPU / 驱动 / TensorRT 版本绑定，不可跨机拷贝；
+- 常用可选参数：`--half`（FP16）、`--int8`（量化）、`--dynamic`（动态 batch/尺寸）、`--opset 12`。
 
 ## 数据配置（默认已指向本目录）
 `train_v8.py` 的 `--data` 默认是本目录下的 `VisDrone.yaml`（绝对路径，换工作目录也不会丢），
@@ -132,7 +149,7 @@ python train_v8.py --variant v4 --quick
 就说明自定义模块、NWD 损失、数据管线、验证链路全部是通的，论文里"代码可复现"这句就有据可依。
 （合成数据上的 mAP 当然是 0，那是随机噪声，没有意义；看的是"跑得通"而不是"跑得准"。）
 
-> 本机实测（Python 3.10.8 + ultralytics 8.4.147 + torch 2.14.0+cpu）已跑通：
+> 本机实测（Python 3.10.8 + ultralytics 8.4.148 + torch 2.14.0+cpu）已跑通：
 > v4 = 17,552,134 参数 / 79.3 GFLOPs / 321 层，3 epoch 用时约 0.09 h。
 
 第二步：去云 GPU 跑正式实验（消融矩阵 4 个变体）
@@ -140,7 +157,7 @@ python train_v8.py --variant v4 --quick
 - Kaggle Notebooks：每周 30 小时 P100，免费，不用绑卡；
 - AutoDL / 恒源云：按小时租 3090/4090，国内直连快；
 - Colab：免费 T4（时长不稳，适合调试）。
-传上去后同样先 `pip install ultralytics==8.4.147 && python install_custom_modules.py`，
+传上去后同样先 `pip install ultralytics==8.4.148 && python install_custom_modules.py`，
 再 `python train_v8.py --variant vN`。四组超参必须一致，否则消融没有可比性（见 `ABLATION.md`）。
 
 ---
@@ -358,7 +375,8 @@ else:
 - 画面按 `cols × rows` 切分，默认 4×4，可用 `APP_CROWD_LOCAL_GRID_COLS/ROWS` 调整；
 - 每个人按 bbox 底边中点（落脚点）归格，`pedestrian` 记 1，`people` 记 `people_weight`；
 - 每格密度 = 该格加权人数 / 格面积；面积来源优先级：手填面积 > 手填比例尺 >
-  北斗实测 GSD > 行人框尺寸自动估算（肩宽 0.45m ÷ 行人框宽度中位数，结果标注 estimated）；
+  北斗实测 GSD > 行人框尺寸自动估算（肩宽 0.45m ÷ 行人框宽度中位数，宽高比异常的框不参与，
+  宽度不足 1px 时用身高先验 1.65m ÷ 框高中位数兜底；结果标注 estimated）；
   完全无依据时只返回局部人数，不给假密度；
 - 斜拍（梯形）画面按横带估算 GSD 并线性拟合，每行网格用各自的地面面积做透视校正；
 - 峰值格作为热点，按同一套阈值分级；`risk_level` 取全局等级与局部峰值等级中较严重者。

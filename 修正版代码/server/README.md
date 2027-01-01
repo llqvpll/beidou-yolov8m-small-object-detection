@@ -8,18 +8,14 @@
 
 ## 1. 快速开始
 
-> 只想跑起来？ 双击项目根目录下的 `启动系统.bat` 即可：自动找代码目录、
-> 挑一个装齐依赖的 Python、起后端、等健康检查通过再打开前端页面，全程无需命令行。
+> 只想跑起来：首次双击 `修正版代码/首次安装.bat`（创建项目内 `.venv` 并安装 `server/requirements.txt`），
+> 之后双击 `修正版代码/启动应用.bat` 即可：自动找 Python、起后端并打开独立应用窗口，全程无需命令行。
 > 换端口用 `set APP_PORT=8080`；不想自动开浏览器设 `BDS_NO_BROWSER=1`。
-> >它是两个文件：
-> - `启动系统.bat`，纯 ASCII 的引导器，只负责「找到一个 python」，避免批处理
->  处理中文 / 路径结尾反斜杠时的各种静默坑；
-> - `start_system.py`，真正的逻辑（找代码目录、选解释器、起后端、轮询、开浏览器）。
->  放 Python 里是因为批处理的决策点无法自动化验证，出过「目录扫到了却判成找不到」的 bug。
 
 ```bash
 # 1) 安装依赖（推理框架 ultralytics 与「修正版代码」共用）
 pip install -r server/requirements.txt
+#    需要固定一组已验证版本时：pip install -r server/requirements-lock.txt
 #    torch 需单独装：CPU 版见 requirements.txt 注释；RTX 50 系用 cu128 版
 
 # 2) 启动（会自动把自定义模块注册进 ultralytics，再起 uvicorn）
@@ -216,7 +212,7 @@ curl -X POST http://127.0.0.1:8000/api/v1/detect \
   "occupancy_ratio": 0.0032, "calibrated": true, "thresholds": {"watch":1.0,"warn":2.0,"danger":4.0},
   "area_estimated": false, "perspective_corrected": false,
   "gsd_m_per_px": null, "gsd_near_m_per_px": null, "gsd_far_m_per_px": null,
-  "gsd_quality": null, "gsd_n_boxes": null,
+  "gsd_quality": null, "gsd_n_boxes": null, "gsd_method": null, "gsd_height_m_per_px": null,
   "local": {
     "engine": "rust", "method": "foot_point_grid",
     "grid": {"cols": 4, "rows": 4}, "calibrated": true, "cell_area_m2": 6.25,
@@ -245,8 +241,9 @@ curl -X POST http://127.0.0.1:8000/api/v1/detect \
 - 计算优先调用 `server/native/` 下的 Rust 动态库（源码见 `rust_density/`），
   找不到时回退到 Python 实现，结果一致。
 - 面积来源优先级：`area_m2` > `meters_per_px` > 北斗侧实测 GSD > 行人框尺寸自动估算。
-  估算用 pedestrian 框宽度中位数 ÷ 参考肩宽（0.45 m）反推 GSD，结果带
-  `area_estimated` / `gsd_m_per_px` / `gsd_quality` / `gsd_n_boxes` 字段，
+  估算用 pedestrian 框宽度中位数 ÷ 参考肩宽（0.45 m）反推 GSD（宽高比异常的框不参与，避免只露头/遮挡框带偏）；
+  宽度 < 1px 不可靠时改用身高先验（1.65 m ÷ 框高中位数）兜底，`gsd_method` 为 `width` / `height`。
+  结果带 `area_estimated` / `gsd_m_per_px` / `gsd_quality` / `gsd_n_boxes` / `gsd_height_m_per_px` 字段，
   `message` 会注明"非实测"；`people` 多人框与不足 `gsd_n_boxes` 下限时不参与估算。
 - 斜拍/梯形画面：上下比例尺不同时，会按横带分别估算 GSD 并线性拟合出 mpp(y)，
   每行网格用各自的地面面积（`row_areas`），结果带 `perspective_corrected` /
@@ -526,8 +523,9 @@ APP_WEIGHTS（若设置）
 
 ### 桌面应用 / PWA
 
-- 双击 `修正版代码/启动应用.bat`：自动启动后端并用独立应用窗口打开（优先 pywebview 原生窗口，
-  其次 Edge/Chrome `--app` 模式，关闭窗口即停止服务）。
+- 首次使用先双击 `修正版代码/首次安装.bat`：自动创建项目内 `.venv` 并安装 `server/requirements.txt`（只需一次）。
+- 之后双击 `修正版代码/启动应用.bat`：优先使用项目内 `.venv` 的 Python，自动启动后端并用独立应用窗口打开
+  （优先 pywebview 原生窗口，其次 Edge/Chrome `--app` 模式，关闭窗口即停止服务）。
 - 或在浏览器打开工作台后，点右下角「安装为应用」（PWA）：之后从开始菜单 / 桌面图标启动，
   以 standalone 模式运行。相关文件：`static/manifest.webmanifest`、`static/sw.js`、`static/icons/`。
 

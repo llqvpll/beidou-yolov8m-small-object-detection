@@ -348,3 +348,25 @@ def test_tilted_view_perspective_correction():
     assert loc["densities"][3][0] > loc["densities"][0][0]
     assert loc["peak_cell"]["row"] == 3
     assert loc["peak_density"] > 0.5
+
+
+def test_auto_gsd_filters_bad_aspect_ratio():
+    """宽高比异常的框（只露头/严重遮挡）不参与宽度中位数，避免把 GSD 拉偏。"""
+    good = [_box(i * 30, 0, i * 30 + 18, 50, CLS_PEDESTRIAN) for i in range(10)]  # 18x50，比例 0.36
+    bad = [_box(i * 30, 0, i * 30 + 80, 40, CLS_PEDESTRIAN) for i in range(10)]   # 80x40，比例 2.0
+    r = analyze(good + bad, 1280, 720)
+
+    assert r["area_estimated"] is True
+    assert r["gsd_m_per_px"] == pytest.approx(0.45 / 18, abs=1e-6)
+    assert r["gsd_n_boxes"] == 10
+    assert r["gsd_method"] == "width"
+
+
+def test_auto_gsd_height_prior_fallback():
+    """框宽不足 1px 不可靠时改用身高先验兜底（1.65m / 框高中位数）。"""
+    boxes = [_box(i * 20, 0, i * 20 + 0.8, 4.0, CLS_PEDESTRIAN) for i in range(10)]
+    r = analyze(boxes, 1280, 720)
+
+    assert r["area_estimated"] is True
+    assert r["gsd_method"] == "height"
+    assert r["gsd_m_per_px"] == pytest.approx(1.65 / 4.0, abs=1e-6)

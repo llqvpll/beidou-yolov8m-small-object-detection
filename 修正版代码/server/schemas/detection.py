@@ -179,6 +179,8 @@ class CrowdInfo(BaseModel):
     gsd_far_m_per_px: float | None = None   # 画面顶部（远）比例尺
     gsd_quality: str | None = None
     gsd_n_boxes: int | None = None
+    gsd_method: str | None = None         # width（肩宽先验）| height（身高先验兜底）
+    gsd_height_m_per_px: float | None = None  # 身高法估算值（参考）
     # ---- 局部人群密度（网格法，Rust 加速；见 services/local_density.py）----
     local: dict | None = None            # 局部网格/热点明细
     risk_level: CrowdLevel | None = None  # 全局等级与局部峰值等级取更严重者

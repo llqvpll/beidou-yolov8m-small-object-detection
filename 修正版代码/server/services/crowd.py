@@ -41,52 +41,81 @@ def estimate_gsd_from_boxes(
     *,
     person_width_m: float = 0.45,
     min_boxes: int = 8,
+    person_height_m: float = 1.65,
 ) -> dict | None:
-    """按行人框宽度反推 GSD（米/像素）。
+    """按行人框尺寸反推 GSD（米/像素）。
 
-    俯拍视角下行人框宽度近似等于肩宽（约 0.45 m）。取所有 pedestrian(0) 框
-    宽度的**中位数**（抗离群）除以参考身宽，得到米/像素；再由画面分辨率
-    推出地面覆盖面积。
+    俯拍视角下行人框宽度近似等于肩宽（约 0.45 m）、高度近似等于身高（约 1.65 m）。
+    取所有 pedestrian(0) 框宽度的中位数（抗离群）除以参考肩宽，得到米/像素；
+    再由画面分辨率推出地面覆盖面积。
 
     - 只用 pedestrian 框：people 是"多人合一"的密集标注，宽度不可靠；
-    - 框数不足 min_boxes、中位数太小（<1 px）或 GSD 超出合理范围时不估算；
-    - 返回 ``{"gsd_m_per_px", "median_px", "n_boxes", "spread", "quality"}``，
-      quality 按 IQR/中位数 粗分 good/fair/poor（透视场景自然偏大）。
+    - 宽高比异常的框（只露头 / 严重截断）不参与统计：正常行人框大致在 0.15~0.9；
+    - 宽度中位数小于 1px（不可靠）时改用身高先验兜底；
+    - 框数不足 min_boxes 或 GSD 超出合理范围时不估算；
+    - 返回 ``{"gsd_m_per_px", "median_px", "n_boxes", "spread", "quality",
+      "method", "gsd_height_m_per_px"}``，quality 按 IQR/中位数 粗分 good/fair/poor。
     """
     import statistics
 
     if boxes is None:
         return None
-    widths = []
+    widths: list[float] = []
+    heights: list[float] = []
     for b in boxes:
         try:
             if int(b[4]) != CLS_PEDESTRIAN:
                 continue
             w = float(b[2]) - float(b[0])
+            h = float(b[3]) - float(b[1])
         except (TypeError, ValueError, IndexError):
             continue
-        if w > 0 and math.isfinite(w):
+        if w > 0 and h > 0 and math.isfinite(w) and math.isfinite(h):
             widths.append(w)
-    if len(widths) < max(1, int(min_boxes)):
+            heights.append(h)
+    need = max(1, int(min_boxes))
+    if len(widths) < need:
         return None
-    median = statistics.median(widths)
-    if not math.isfinite(median) or median < 1.0:
+
+    # 宽高比过滤：只露头 / 严重遮挡 / 异常标注的框宽高比明显偏离正常行人，
+    # 保留数量足够时才启用过滤（避免样本太少时误杀）。
+    keep = [i for i, (w, h) in enumerate(zip(widths, heights))
+            if 0.15 <= (w / h) <= 0.9]
+    if len(keep) >= need:
+        widths = [widths[i] for i in keep]
+        heights = [heights[i] for i in keep]
+
+    median_w = statistics.median(widths)
+    median_h = statistics.median(heights)
+    method = "width"
+    median_px = median_w
+    if math.isfinite(median_w) and median_w >= 1.0:
+        gsd = float(person_width_m) / median_w
+    elif math.isfinite(median_h) and median_h >= 1.0:
+        # 宽度太小不可靠（远景小框量化误差大），改用身高先验兜底
+        method = "height"
+        median_px = median_h
+        gsd = float(person_height_m) / median_h
+    else:
         return None
-    try:
-        q = statistics.quantiles(widths, n=4)
-        spread = (q[2] - q[0]) / median
-    except Exception:  # noqa: BLE001
-        spread = 0.0
-    gsd = float(person_width_m) / median
     if not math.isfinite(gsd) or gsd < 0.0005 or gsd > 1.0:
         return None
+
+    try:
+        q = statistics.quantiles(widths, n=4)
+        spread = (q[2] - q[0]) / median_w if median_w > 0 else 0.0
+    except Exception:  # noqa: BLE001
+        spread = 0.0
     quality = "good" if spread < 0.35 else ("fair" if spread < 0.7 else "poor")
+    gsd_h = (float(person_height_m) / median_h) if (median_h >= 1.0 and math.isfinite(median_h)) else None
     return {
         "gsd_m_per_px": gsd,
-        "median_px": median,
+        "median_px": median_px,
         "n_boxes": len(widths),
         "spread": round(spread, 3),
         "quality": quality,
+        "method": method,
+        "gsd_height_m_per_px": round(gsd_h, 5) if gsd_h is not None else None,
     }
 
 
@@ -221,6 +250,7 @@ def analyze(
     local_rows: int = 4,
     auto_gsd: bool = True,
     person_width_m: float = 0.45,
+    person_height_m: float = 1.65,
     min_gsd_boxes: int = 8,
     gsd_bands: int = 16,
     gsd_min_per_band: int = 3,
@@ -281,6 +311,7 @@ def analyze(
         else:
             gsd_info = estimate_gsd_from_boxes(
                 boxes, person_width_m=person_width_m, min_boxes=min_gsd_boxes,
+                person_height_m=person_height_m,
             )
             if gsd_info:
                 gsd = gsd_info["gsd_m_per_px"]
@@ -353,6 +384,9 @@ def analyze(
         "gsd_far_m_per_px": gsd_info.get("far_m_per_px") if (gsd_info and perspective) else None,
         "gsd_quality": gsd_info["quality"] if (gsd_info and not perspective) else None,
         "gsd_n_boxes": gsd_info["n_boxes"] if gsd_info else None,
+        "gsd_method": gsd_info.get("method") if (gsd_info and not perspective) else None,
+        "gsd_height_m_per_px": gsd_info.get("gsd_height_m_per_px")
+        if (gsd_info and not perspective) else None,
         # ---- 局部密度（网格法，Rust 加速）----
         "local": local,
         "risk_level": risk_level,

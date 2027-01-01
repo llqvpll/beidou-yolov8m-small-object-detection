@@ -164,6 +164,7 @@ class InferenceService:
             "local_rows": s.CROWD_LOCAL_GRID_ROWS,
             "auto_gsd": s.CROWD_AUTO_GSD,
             "person_width_m": s.CROWD_PERSON_WIDTH_M,
+            "person_height_m": s.CROWD_PERSON_HEIGHT_M,
             "min_gsd_boxes": s.CROWD_AUTO_GSD_MIN_BOXES,
             "gsd_bands": s.CROWD_AUTO_GSD_BANDS,
             "gsd_min_per_band": s.CROWD_AUTO_GSD_MIN_PER_BAND,

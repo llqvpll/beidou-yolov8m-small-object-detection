@@ -70,7 +70,7 @@ def check_python():
 #   declared，ultralytics 在 METADATA 里声明的依赖，但代码里是惰性导入
 #               （不做就 FAIL，只在少数功能路径上才需要）
 #   optional，非本项目所需
-# 注：这份清单按 ultralytics 8.4.147 的 Requires-Dist 逐条核对过。
+# 注：这份清单按 ultralytics 8.4.148 的 Requires-Dist 逐条核对过。
 #     8.4.x 起已经不再依赖 scipy / pandas / seaborn，别按老版本经验判断。
 PACKAGES = [
     ("torch", "torch", "core"),

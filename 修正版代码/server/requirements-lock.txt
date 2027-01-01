@@ -1,0 +1,23 @@
+# 依赖锁定（requirements-lock.txt）
+#
+# 用途：固定一组已验证通过的版本，用于复现环境；带范围约束的依赖声明见 requirements.txt。
+# 验证环境：Windows + Python 3.10.8，2027-01-01，全量 pytest 通过、Rust/JS 检查通过。
+#
+# 安装：pip install -r requirements-lock.txt
+# 更新：升级任何依赖后重跑 pytest，再把 pip show 的版本重新记录到本文件。
+#
+# 未列入的依赖：
+#   - torch：按机器选择 CPU / CUDA 轮子，见 requirements.txt 末尾注释。
+#   - python-json-logger：可选，未安装时自动降级为文本日志。
+#   - sahi：可选切片引擎，不装时使用内置切片。
+#   - 测试依赖（pytest==9.1.1、httpx==0.28.1）不列入运行时锁，CI 按需安装。
+
+fastapi==0.141.1
+uvicorn[standard]==0.52.4
+pydantic==2.13.5
+pydantic-settings==2.15.0
+python-multipart==0.0.32
+Pillow==11.3.0
+numpy==2.2.6
+opencv-python==4.12.0.88
+ultralytics==8.4.148

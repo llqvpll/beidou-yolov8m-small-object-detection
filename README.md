@@ -26,7 +26,7 @@
 四个消融变体见 [`修正版代码/ABLATION.md`](修正版代码/ABLATION.md)：
 `v1` 基线（DualConv，4 尺度）-> `v2`（+Slim-Neck）-> `v3`（剪 P5，3 尺度）-> `v4`（两者，推荐）。
 
-实测（ultralytics 8.4.147，CPU 冒烟）：v4 参数量 17,552,134、比 v1 少 29.5%，结构可跑通、可复现。
+实测（ultralytics 8.4.148，CPU 冒烟）：v4 参数量 17,552,134、比 v1 少 29.5%，结构可跑通、可复现。
 
 ## 核心功能
 
@@ -34,7 +34,7 @@
 - **人群密度与聚集预警**：
   - 网格局部密度：每人按落脚点归格，Rust 加速（300 框约 25 us/帧）；
   - 峰值热点格 + 风险分级，`risk_level` 取全局 / 局部峰值中更严重者；
-  - 面积自动标定：行人框尺寸反推 GSD；斜拍画面按横带估算并线性拟合 mpp(y)，
+  - 面积自动标定：行人框尺寸反推 GSD（宽高比过滤 + 身高先验兜底）；斜拍画面按横带估算并线性拟合 mpp(y)，
     每行网格单独面积（透视校正）；
   - 视频逐帧 EMA 平滑与告警滞回（连续 N 帧越线才告警），内存有界 + 中间统计落盘。
 - **北斗能力**：串口 / 回放 / 模拟三源定位，像素 -> 经纬度映射，短报文编码（区域 / 全球档降级），
@@ -55,7 +55,8 @@
 │   ├── install_custom_modules.py  # 把自定义模块写入 ultralytics 源码（幂等 + 备份）
 │   ├── test_modules.py / 环境验证.py / 显卡检查.py  # 自检 / 排障
 │   ├── KAGGLE.md / 一键运行.bat   # 云 GPU 手册 / Windows 一键训练
-│   ├── 启动应用.bat             # 双击启动桌面应用（独立窗口，含后端）
+│   ├── 首次安装.bat / 启动应用.bat  # 首次建 .venv 装依赖 / 双击启动桌面应用
+│   ├── export_model.py         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
 │   ├── server/                 # 生产级推理后端（FastAPI）+ 桌面启动器 desktop.py
 │   └── rust_density/           # 局部人群密度 Rust 核心（人数统计之后执行；ctypes 调用）
 ├── docs/                       # 技术分析报告、代码优化清单与开源调研
@@ -72,7 +73,7 @@
 ## 快速开始
 
 ```bash
-pip install ultralytics==8.4.147
+pip install ultralytics==8.4.148
 cd 修正版代码
 python install_custom_modules.py     # 1) 自定义模块写入 ultralytics（一次）
 # 重新开一个终端
@@ -83,7 +84,8 @@ python train_v8.py --variant v4      # 4) 训练（需 GPU；CPU 仅建议 --qui
 
 ### 当作桌面应用使用
 
-双击 `修正版代码/启动应用.bat`：自动起后端并打开独立应用窗口（不再占用浏览器标签页）。
+首次使用先双击 `修正版代码/首次安装.bat`：自动创建项目内 `.venv` 并安装 `server/requirements.txt`（只需一次）。
+之后双击 `修正版代码/启动应用.bat`：自动起后端并打开独立应用窗口（不再占用浏览器标签页）。
 也可以在浏览器打开工作台后，点右下角「安装为应用」，之后从开始菜单 / 桌面图标启动（PWA）。
 
 无 GPU 时先本地冒烟（无需数据集）：
