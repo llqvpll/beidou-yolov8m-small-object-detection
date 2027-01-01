@@ -27,7 +27,7 @@
 ├── 首次安装.bat                            # 创建项目内 .venv 并安装服务端依赖（桌面应用首次使用）
 ├── 启动应用.bat                            # 双击启动桌面应用（独立窗口，含后端；优先用 .venv）
 ├── export_model.py                         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
-├── server/                                 # 生产级推理后端（FastAPI）+ 前端 + 桌面启动器 + 测试
+├── server/                                 # 推理后端（FastAPI）：core/ routers/ schemas/ services/ static/ tests/
 ├── rust_density/                           # 局部人群密度 Rust 核心（cdylib，ctypes 调用，人统计之后执行）
 │   ├── src/lib.rs                          #   网格局部密度算法 + C ABI + 单元测试
 │   ├── build.py                            #   一键 cargo build --release 并复制到 server/native/

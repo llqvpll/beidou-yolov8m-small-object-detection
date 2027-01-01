@@ -40,27 +40,45 @@ docker compose -f server/docker-compose.yml up --build
 
 ```
 server/
-├── main.py            # create_app() 工厂 + lifespan + 中间件 + 路由装配
+├── main.py            # create_app() 工厂 + lifespan + 中间件链（GZip / 指标 / 关联 ID / CORS）
 ├── run.py             # 启动器（先注册自定义模块，再起 uvicorn）
+├── desktop.py         # 桌面应用启动器（pywebview 原生窗口 / Edge --app / 默认浏览器）
 ├── config.py          # 类型安全配置（pydantic-settings，APP_ 前缀）
 ├── logging_setup.py   # 控制台 / 可选 JSON 日志，注入 request_id
 ├── core/
 │   ├── errors.py      # 统一异常体系 + 全局异常处理器（错误信封）
 │   ├── security.py    # 可选 API Key 鉴权
-│   └── deps.py        # 依赖注入（配置 / 单例服务）
+│   ├── deps.py        # 依赖注入（配置 / 单例服务 / 人群参数表单依赖）
+│   └── telemetry.py   # /metrics 运行指标（HTTP 计数与耗时，Prometheus 文本格式）
 ├── services/          # 业务逻辑（不依赖 FastAPI）
-│   ├── model_registry.py  # 模型注册表（类比 roboflow/inference ModelManager）
-│   ├── inference.py       # 推理：标准 / 内置切片 / sahi / 视频
-│   ├── beidou.py          # 北斗定位服务
-│   ├── drawing.py         # 中文标签绘制
-│   ├── image_io.py        # 图像编解码 / data URL
-│   ├── classes.py         # VisDrone 10 类元信息（中英文 + 颜色）
-│   └── jobs.py            # 视频任务库（落盘 + 进度）
+│   ├── model_registry.py   # 模型注册表（后端判定 / 权重切换 / run_dir 探测）
+│   ├── inference.py        # 推理：标准 / 内置切片 / sahi / 视频（跳帧、编码器探测）
+│   ├── crowd.py            # 人群密度分级 + 局部网格 + 自动 GSD / 透视校正
+│   ├── local_density.py    # 局部密度（Rust ctypes 加速 + 等价 Python 回退）
+│   ├── jobs.py             # 视频任务库（原子落盘 / 上限清理 / 并发信号量）
+│   ├── beidou.py           # 北斗定位服务
+│   ├── beidou_sms.py       # 北斗短报文编码
+│   ├── gnss.py             # 可插拔定位源（串口 / 回放 / 模拟）
+│   ├── gnss_constellation.py  # 星座构成统计
+│   ├── gnss_quality.py     # 定位精度档位
+│   ├── gnss_timebase.py    # 授时时间基准
+│   ├── gnss_track.py       # 带时间戳日志：解析 -> 轨迹索引 -> 按时刻查询
+│   ├── nmea.py             # NMEA 0183 解析器（零第三方依赖）
+│   ├── track_store.py      # 存储卡日志导入与查询
+│   ├── metrics.py          # 训练产物只读解析（/api/v1/metrics）
+│   ├── drawing.py          # 中文标签绘制
+│   ├── image_io.py         # 图像编解码 / data URL
+│   └── classes.py          # VisDrone 10 类元信息（中英文 + 颜色）
 ├── schemas/           # Pydantic 契约（前端对接依据）
-│   ├── common.py / detection.py / video.py
+│   └── common.py / detection.py / video.py
 ├── routers/           # 薄控制器
-│   ├── health.py meta.py detect.py video.py jobs.py files.py
-└── tests/             # pytest（demo 合约 + real 集成，详见 §9）
+│   └── health.py meta.py detect.py video.py jobs.py files.py metrics.py track.py
+├── static/            # 零依赖前端 SPA（挂在 /，详见 static/README.md）
+├── native/            # Rust 动态库产物目录（不入库，见 native/README.md）
+├── tests/             # pytest（demo 合约 + real 集成，详见 §9）
+├── Dockerfile / docker-compose.yml / .dockerignore
+├── requirements.txt / requirements-lock.txt / .env.example
+└── README.md
 ```
 
 设计借鉴：[tiangolo/full-stack-fastapi-template](https://github.com/tiangolo/full-stack-fastapi-template)
@@ -571,27 +589,72 @@ metrics 契约与配图路径穿越防护、detect 校验、演示降级、严�
 绘制函数（含顶部标签翻转、空检测原样返回、ASCII 临时目录），以及中文输出目录下的完整
 端到端（帧数守恒 + 字节不同 + 抽帧确有改动 + 结果名非 `input.*`）。
 
-本机实测：37 passed（含 `test_real_pipeline` 真实模型推理、`visdrone_v4` 指标自洽、
-视频端到端）。缺少 ultralytics / 权重 / VisDrone 原图时相关用例自动跳过，CI 上也能跑。
+测试文件与覆盖：
+
+| 文件 | 覆盖 |
+|------|------|
+| `test_api.py` | 健康检查、`/` 归前端、`/info`、探针别名、status/classes/beidou/models 契约、detect 校验、演示降级、严格 503、超限 413、任务 404、视频 503 |
+| `test_crowd.py` | 密度分级、局部网格、自动 GSD（宽高比过滤 / 身高先验）、斜拍透视校正、有界序列、EMA 与滞回 |
+| `test_local_density.py` | Rust 与 Python 引擎一致性、`row_areas` 逐行面积、异常输入回退 |
+| `test_video.py` | 编码器候选 / 探测 / 回读、`_read_fourcc`、绘制函数、跳帧复用、中文目录端到端 |
+| `test_jobs.py` | 任务库原子写、上限与 TTL 淘汰、活跃任务保护、并发限流、slice / crowd 参数透传 |
+| `test_inference_params.py` | 统一推理入口的切片回退、人群密度请求级覆盖、接口参数接受 |
+| `test_model_registry.py` | 后端后缀判定、导出权重（onnx / engine）候选发现、/models 与 /status 字段 |
+| `test_telemetry.py` | `/metrics` 计数与标签、gzip 压缩 |
+| `test_gnss*.py` / `test_nmea.py` / `test_beidou_sms.py` / `test_track*.py` | 定位源、NMEA 解析、星座 / 精度 / 授时、短报文、存储卡轨迹 |
+| `test_metrics_figures.py` / `test_figure_tool.py` / `test_real.py` | 训练指标解析、配图路径防护、真实模式全链路（需权重） |
+
+本机实测：**396 passed**（演示模式；缺少 ultralytics / 权重 / VisDrone 原图时相关用例自动跳过，CI 上也能跑）。
+另有 Rust `cargo test` 12 项、前端 JS 语法检查（`node --check`）。
 
 ---
 
 ## 10. 目录与文件清单
 
+入口与配置
+
 | 文件 | 作用 |
 |------|------|
 | `server/run.py` | 启动器（注册自定义模块 + uvicorn） |
-| `server/main.py` | `create_app()` 工厂 / 生命周期 / 中间件 / 路由 / 前端挂载 |
-| `server/config.py` | 类型安全配置（含 `weights_candidates` 解析顺序） |
-| `server/core/errors.py` | 统一异常 + 错误信封 |
-| `server/services/model_registry.py` | 模型注册表（双模式核心；记录 `run_dir` / `params`） |
-| `server/services/inference.py` | 推理（标准/切片/sahi/视频，含编码器探测与回读校验） |
-| `server/services/drawing.py` | PIL 绘制中文标签（视频逐帧与单图共用） |
+| `server/main.py` | `create_app()` 工厂 / 生命周期 / 中间件（GZip、运行指标、关联 ID、CORS）/ 路由 / 前端挂载 |
+| `server/desktop.py` | 桌面应用启动器（pywebview -> Edge/Chrome `--app` -> 默认浏览器） |
+| `server/config.py` | 类型安全配置（`APP_` 前缀；含 `weights_candidates` 解析顺序） |
+| `server/logging_setup.py` | 控制台 / 可选 JSON 日志，注入 request_id |
+
+核心与业务服务
+
+| 文件 | 作用 |
+|------|------|
+| `server/core/errors.py` | 统一异常体系 + 错误信封 |
+| `server/core/security.py` | 可选 API Key 鉴权 |
+| `server/core/deps.py` | 依赖注入（配置 / 单例服务 / 人群参数表单依赖） |
+| `server/core/telemetry.py` | `/metrics` 运行指标（HTTP 请求计数与耗时） |
+| `server/services/model_registry.py` | 模型注册表（双模式核心；后端判定 / 权重切换 / `run_dir` 探测） |
+| `server/services/inference.py` | 推理（标准 / 内置切片 / sahi / 视频，跳帧复用、编码器探测与回读校验） |
+| `server/services/crowd.py` | 人群密度分级、局部网格、自动 GSD 与斜拍透视校正 |
+| `server/services/local_density.py` | 局部密度计算（Rust 动态库 + 等价 Python 回退） |
+| `server/services/jobs.py` | 视频任务库（原子落盘、上限 / TTL 清理、并发信号量） |
+| `server/services/beidou.py` / `beidou_sms.py` | 北斗定位服务 / 短报文编码 |
+| `server/services/gnss*.py` / `nmea.py` | 定位源、星座、精度、授时、轨迹、NMEA 解析 |
+| `server/services/track_store.py` | 存储卡日志导入与查询 |
 | `server/services/metrics.py` | 训练产物只读解析（results.csv / args.yaml / 对比表 / 配图） |
-| `server/routers/metrics.py` | §4.4 训练指标接口 |
-| `server/schemas/*` | 全部 Pydantic 契约 |
-| `server/routers/*` | 全部 HTTP 接口 |
-| `server/static/*` | 零依赖前端 SPA（挂在 `/`） |
-| `server/tests/*` | 合约 / 集成测试 |
-| `server/Dockerfile` `docker-compose.yml` `.env.example` `requirements.txt` | 部署与依赖 |
-```
+| `server/services/drawing.py` / `image_io.py` / `classes.py` | 中文标签绘制 / 图像编解码 / 类别元信息 |
+
+接口、前端与测试
+
+| 文件 | 作用 |
+|------|------|
+| `server/routers/*` | HTTP 接口：health / meta / detect / video / jobs / files / metrics / track |
+| `server/schemas/*` | 全部 Pydantic 契约（common / detection / video） |
+| `server/static/*` | 零依赖前端 SPA（HTML / CSS / JS / PWA manifest / Service Worker / 图标） |
+| `server/native/README.md` | Rust 动态库产物目录说明（编译产物不入库） |
+| `server/tests/*` | pytest 合约 / 集成测试（清单见 §9） |
+
+部署与依赖
+
+| 文件 | 作用 |
+|------|------|
+| `server/Dockerfile` / `docker-compose.yml` / `.dockerignore` | 容器化（多阶段构建含 Rust 编译） |
+| `server/requirements.txt` | 依赖声明（范围约束） |
+| `server/requirements-lock.txt` | 已验证版本的锁定清单 |
+| `server/.env.example` | 全部 `APP_*` 环境变量示例 |

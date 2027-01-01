@@ -48,18 +48,21 @@
 .
 ├── 修正版代码/                 # 全部可运行代码 + 说明（详见其 README.md）
 │   ├── train_v8.py             #   训练入口，--variant 切换消融变体
+│   ├── ABLATION.md             #   4 个消融变体（v1~v4）说明与预期
 │   ├── custom_loss.py          #   NWD + DFL 损失
 │   ├── custom_modules/         #   自定义模块（EMA / DySample / DualConv / GSConv / 安装器）
 │   ├── *.yaml                  #   4 份变体结构 + VisDrone 数据配置
 │   ├── visdrone2yolo.py        #   VisDrone 官方标注 -> YOLO 格式转换（必跑一次）
 │   ├── install_custom_modules.py  # 把自定义模块写入 ultralytics 源码（幂等 + 备份）
+│   ├── make_smoke_data.py      #   生成合成小数据集（CPU 冒烟测试用）
 │   ├── test_modules.py / 环境验证.py / 显卡检查.py  # 自检 / 排障
 │   ├── KAGGLE.md / 一键运行.bat   # 云 GPU 手册 / Windows 一键训练
 │   ├── 首次安装.bat / 启动应用.bat  # 首次建 .venv 装依赖 / 双击启动桌面应用
 │   ├── export_model.py         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
-│   ├── server/                 # 生产级推理后端（FastAPI）+ 桌面启动器 desktop.py
+│   ├── server/                 # 推理后端（FastAPI）：core/ routers/ schemas/ services/ static/ tests/
 │   └── rust_density/           # 局部人群密度 Rust 核心（人数统计之后执行；ctypes 调用）
-├── docs/                       # 技术分析报告、代码优化清单与开源调研
+├── docs/                       # 技术分析报告、代码优化清单与开源调研（索引见 docs/README.md）
+│   ├── README.md               #   文档索引
 │   ├── 技术分析_北斗YOLOv8m小目标识别辅助系统.md
 │   ├── YOLOv8m改进模型_代码优化分析报告.md  # 问题分级清单（P0/P1/P2）+ 修复说明
 │   ├── 改进YOLOv8m_技术分析报告.md
