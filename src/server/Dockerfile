@@ -24,11 +24,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY server/requirements.txt /app/server/requirements.txt
-RUN pip install --no-cache-dir -r /app/server/requirements.txt
 
-# torch：默认 CPU 版。GPU 部署请替换为 CUDA 版：
+# 先装 CPU 版 torch，后续 ultralytics 依赖解析直接复用（GPU 部署可换用 cu128 源）
 #   RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128
 RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir -r /app/server/requirements.txt
 
 # 仅拷贝运行所需文件
 COPY server /app/server
