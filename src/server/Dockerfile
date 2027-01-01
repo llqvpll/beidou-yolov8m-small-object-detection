@@ -25,9 +25,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY server/requirements.txt /app/server/requirements.txt
 
-# 先装 CPU 版 torch，后续 ultralytics 依赖解析直接复用（GPU 部署可换用 cu128 源）
-#   RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cu128
-RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# 先装 CPU 版 torch：pytorch 索引只取 wheel 本体（--no-deps），依赖从 PyPI 安装；
+# 后续 ultralytics 安装时 torch 已满足，不会拉取 CUDA 版（GPU 部署可换用 cu128 源）
+RUN pip install --no-cache-dir --no-deps torch --index-url https://download.pytorch.org/whl/cpu
+RUN pip install --no-cache-dir filelock typing-extensions sympy networkx jinja2 fsspec
 RUN pip install --no-cache-dir -r /app/server/requirements.txt
 
 # 仅拷贝运行所需文件
