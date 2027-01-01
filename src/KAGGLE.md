@@ -1,23 +1,17 @@
-# 上 Kaggle 跑正式训练（免费 GPU）
+# Kaggle 训练操作说明
 
-本机没有 NVIDIA 显卡，`v1~v4` 的正式训练只能在 GPU 平台上跑。
-Kaggle 是目前最省事的：每周 30 小时免费 GPU（P100 16GB 或 T4×2），不用绑卡。
+本地显存不足以运行 imgsz=1024 的完整训练时，可在 Kaggle 上完成 v1 至 v4 的正式训练。Kaggle 每周提供约 30 小时免费 GPU（P100 16GB 或 T4×2），无需绑定支付方式。
 
-本文件是"照着做就行"的操作手册。
+## 0 本机准备
 
----
-
-## 0. 先在本机把要上传的东西准备好
-
-需要上传两样：代码 和 数据集。
+需要上传两类文件：代码包与数据集。
 
 ### 0.1 代码包
 
-把整个 `src` 目录压成 zip（不要把 `runs/` 和 `yolov8m.pt` 塞进去，体积大且白占 20GB 磁盘配额）：
+将 `src` 目录打包为 zip（排除 `runs/` 与 `yolov8m.pt`）：
 
 ```bash
 # 在 src 的上一级目录执行
-# 下面这条会把 runs/、__pycache__/、yolov8m.pt 排除掉
 python -c "
 import os, zipfile
 src = r'src'
@@ -37,68 +31,49 @@ print('ok')
 
 ### 0.2 数据集
 
-关键前提：先把 VisDrone 标注转成 YOLO 格式，否则训练时会找不到 labels。
+先将 VisDrone 标注转换为 YOLO 格式：
 
 ```bash
 python visdrone2yolo.py --src D:/datasets/VisDrone2019-DET --dst D:/datasets/VisDrone --mode copy
 ```
 
-> Kaggle 数据集上传后是只读的，而且要求上传目录结构原样保留，所以这里用 `--mode copy`
-> 生成一份干净的 `images/ + labels/`，直接打包上传。用 `symlink` 的话打包会拿到坏链接。
+Kaggle 数据集上传后为只读，且要求保留目录结构，因此使用 `--mode copy` 生成 `images/` 与 `labels/` 后整体打包；使用 `symlink` 会得到失效链接。将 `D:/datasets/VisDrone` 压缩为 zip（原始约 1.5GB）。
 
-然后把它压成 zip（约 1.5GB 压缩后更小）：
+如 Kaggle 上已有其他用户上传的 VisDrone，可通过 Add Input 添加，但需确认已为 YOLO 格式，否则仍需自行转换。
 
-```bash
-cd D:/datasets/VisDrone
-# Windows 下用资源管理器右键"压缩为 zip"也行
-```
+## 1 创建 Kaggle 数据集
 
-> 如果 Kaggle 上已经有人传过 VisDrone（搜 `VisDrone`），也可以不自己传，
-> 直接 `Add Input` 加别人的，但要确认它已经是 YOLO 格式，否则还是得自己转。
-> 不确认就用自己转的那份，最稳。
+1. 打开 `https://www.kaggle.com/datasets`，选择 New Dataset。
+2. 上传 `VisDrone.zip`（或整个 `VisDrone` 文件夹），标题填 `visdrone-yolo`，创建。
+3. 同样创建 `yolov8m-code`，上传 `src.zip`。
 
----
+上传后解压到 `/kaggle/input/<数据集名>/`，zip 内顶层目录保留。
 
-## 1. 在 Kaggle 创建数据集
+## 2 创建 Notebook 并启用 GPU
 
-1. 打开 https://www.kaggle.com/datasets -> New Dataset
-2. 上传 `VisDrone.zip`（或直接拖整个 `VisDrone` 文件夹）-> 标题填 `visdrone-yolo` -> Create
-3. 同样再建一个 `yolov8m-code`，上传 `src.zip`
+1. 打开 `https://www.kaggle.com/code`，选择 New Notebook。
+2. 右侧 Settings：Accelerator 选择 `GPU P100` 或 `GPU T4 x2`；Internet 设为 `On`（安装依赖需要）；Persistence 可选 `Files only`。
+3. 右侧 Add Input 添加 `visdrone-yolo` 与 `yolov8m-code`。
 
-> 上传后目录会被解压到 `/kaggle/input/<数据集名>/`，zip 里的顶层文件夹名会保留。
+## 3 Notebook 单元
 
----
-
-## 2. 建 Notebook 并开 GPU
-
-1. https://www.kaggle.com/code -> New Notebook
-2. 右侧 Settings：
-   - Accelerator -> `GPU P100`（或 `GPU T4 x2`）
-   - Internet -> `On`（装依赖必须开；手机号验证过的账号才能开）
-   - Persistence -> `Files only`（可选）
-3. 右侧 Add Input -> 把 `visdrone-yolo` 和 `yolov8m-code` 两个都加上
-
----
-
-## 3. Notebook 里要跑的 Cell（按顺序）
-
-### Cell 1：装环境
+### Cell 1 安装依赖
 
 ```python
-# Kaggle 镜像自带 torch，这里只补 ultralytics，并锁定版本与本机一致
 !pip install -q ultralytics==8.4.148
 import ultralytics, torch
 print('ultralytics', ultralytics.__version__)
 print('torch', torch.__version__, '| cuda:', torch.cuda.is_available())
-assert torch.cuda.is_available(), '没有 GPU，检查 Settings 里 Accelerator 是否开了'
+assert torch.cuda.is_available(), '没有 GPU，检查 Settings 中的 Accelerator'
 ```
 
-### Cell 2：把代码拷到可写目录
+### Cell 2 复制代码到可写目录
+
+`/kaggle/input` 为只读目录，需复制到 `/kaggle/working` 后才能写入补丁与训练输出。
 
 ```python
 import shutil, os, sys
-# /kaggle/input 只读，必须拷到 /kaggle/working 才能装补丁、写输出
-SRC = '/kaggle/input/yolov8m-code/src'   # 名字不对就 !ls /kaggle/input 看一眼
+SRC = '/kaggle/input/yolov8m-code/src'
 WORK = '/kaggle/working/src'
 if os.path.exists(WORK):
     shutil.rmtree(WORK)
@@ -108,10 +83,10 @@ sys.path.insert(0, WORK)
 !ls
 ```
 
-### Cell 3：指好数据集路径 + 打补丁 + 自检
+### Cell 3 设置数据集路径、注册模块、自检
 
 ```python
-DATA = '/kaggle/input/visdrone-yolo/VisDrone'   # 用 !ls /kaggle/input/visdrone-yolo 确认
+DATA = '/kaggle/input/visdrone-yolo/VisDrone'
 yaml_path = '/kaggle/working/src/VisDrone.yaml'
 txt = open(yaml_path).read()
 import re
@@ -121,54 +96,50 @@ print(txt[:400])
 ```
 
 ```python
-# 把自定义模块打进 ultralytics 源码（EMA / DySample / DualConv / GSConv / VoVGSCSP）
 !python install_custom_modules.py
-# 逐模块自检：前向形状 + NWD 数值 + 4 份 yaml 的检测尺度
 !python test_modules.py
 ```
 
-`test_modules.py` 全部 `[PASS]` 再往下走。注意 `v1`/`v2` 是 4 尺度、`v3`/`v4` 是 3 尺度，
-输出里的"检测尺度"必须对得上。
+`test_modules.py` 全部通过后再继续。`v1` 与 `v2` 为四尺度，`v3` 与 `v4` 为三尺度，输出中的检测尺度需对应一致。
 
-### Cell 4：下载预训练权重
+### Cell 4 获取预训练权重
 
 ```python
-# Kaggle 开了 Internet，直接让 ultralytics 自己下；也可以提前传到代码数据集里
 !cd /kaggle/working/src && python -c "from ultralytics.utils.downloads import safe_download; safe_download('https://github.com/ultralytics/assets/releases/download/v8.4.0/yolov8m.pt', file='yolov8m.pt')"
 !ls -la /kaggle/working/src/yolov8m.pt
 ```
 
-### Cell 5：跑消融（v1 -> v4）
+### Cell 5 运行消融
 
 ```python
 import os
 os.environ['POLARS_SKIP_CPU_CHECK'] = '1'
 os.chdir('/kaggle/working/src')
-# 输出统一放 /kaggle/working，否则关掉 notebook 就没了
 !python train_v8.py --variant v1 --project /kaggle/working/runs --name visdrone_v1
 ```
 
-重要：Kaggle 单次会话上限 12 小时，200 epoch @ imgsz=1024 在 P100 上大概率跑不完一个变体。
-两个办法：
+输出目录需放在 `/kaggle/working`，否则会话结束后不会保留。
 
-- 降配置（推荐先这样把四组都跑出来）：
+Kaggle 单次会话上限为 12 小时，200 epoch、imgsz=1024 在 P100 上通常无法完成一个变体。可选方案：
+
+- 降低配置（建议优先）：每组 100 epoch、imgsz 800、batch 8。
+
   ```python
   !python train_v8.py --variant v1 --epochs 100 --imgsz 800 --batch 8 \
       --project /kaggle/working/runs --name visdrone_v1
   ```
-- 断点续训：`train_v8.py` 目前没有内置 `--resume`（它每次都从 yaml 重新建图）。
-  真要续训，得手动改成从 checkpoint 恢复，或者直接用 ultralytics 原生方式：
+
+- 断点续训：`train_v8.py` 未内置 `--resume`（每次按 yaml 重新建图）。如需续训，可改用 ultralytics 原生方式：
 
   ```python
   from ultralytics import YOLO
   m = YOLO('/kaggle/working/runs/train/visdrone_v1/weights/last.pt')
-  m.train(resume=True)   # 注意：这条路径加载的 task 来自 checkpoint
+  m.train(resume=True)
   ```
 
-  >更省事的做法：一次会话只跑一个变体，跑完立刻把 `best.pt` / `results.csv` 拷出来。
+- 更简单的做法：一次会话只运行一个变体，完成后立即导出 `best.pt` 与 `results.csv`。
 
-> 四组超参必须完全一致，否则消融没有可比性（见 `ABLATION.md`）。
-> 建议写成一个循环，顺序跑，每组跑完立刻把结果拷出来：
+四个变体的超参必须一致，建议按顺序循环运行并逐组导出结果：
 
 ```python
 import shutil, os
@@ -176,7 +147,6 @@ for v in ['v1', 'v2', 'v3', 'v4']:
     print('='*20, v, '='*20)
     !python train_v8.py --variant {v} --epochs 100 --imgsz 800 --batch 8 \
         --project /kaggle/working/runs --name visdrone_{v}
-    # 只留关键产物，避免 /kaggle/working 被 20GB 配额撑爆
     src = f'/kaggle/working/runs/train/visdrone_{v}'
     for f in ['results.csv', 'results.png', 'weights/best.pt', 'weights/last.pt']:
         p = os.path.join(src, f)
@@ -184,47 +154,38 @@ for v in ['v1', 'v2', 'v3', 'v4']:
             print('keep', p)
 ```
 
----
+## 4 导出结果
 
-## 4. 把结果拿回来
+`/kaggle/working` 中的文件在 Notebook 关闭后保留，可下载：
 
-`/kaggle/working` 里的文件在 notebook 关掉后仍会保留，可以直接下载：
-
-- `runs/train/visdrone_v*/results.csv`，论文里画曲线就靠它（每个 epoch 的 loss / mAP50 / mAP50-95）
-- `runs/train/visdrone_v*/weights/best.pt`，验证/推理用
-- `args.yaml`，超参留档，盲审时证明四组一致
-
-下载方式：Notebook 右侧 Output 面板可以逐个下载，或者：
+- `runs/train/visdrone_v*/results.csv`：每个 epoch 的 loss、mAP50、mAP50-95
+- `runs/train/visdrone_v*/weights/best.pt`：验证与推理使用
+- `args.yaml`：超参记录，用于确认四组配置一致
 
 ```python
 import shutil
 shutil.make_archive('/kaggle/working/results_all', 'zip', '/kaggle/working/runs')
-# 然后在 Output 面板下载 results_all.zip
+# 在 Output 面板下载 results_all.zip
 ```
 
----
+## 5 常见问题
 
-## 5. 常见问题
-
-| 现象 | 原因 / 处理 |
+| 现象 | 原因与处理 |
 |---|---|
-| `ValueError: Invalid CUDA 'device=0' requested` | 没开 Accelerator。Settings -> Accelerator 选 GPU |
-| `Add Input` 开了但仍 `ModuleNotFoundError` | 自定义模块补丁没打。先跑 `install_custom_modules.py`，改完源码需要新进程才能生效 |
-| `No labels found` 或 mAP 恒为 0 | `VisDrone.yaml` 的 `path:` 没指对，或数据集不是 YOLO 格式 -> 先跑 `visdrone2yolo.py` |
-| `[ERROR] ... repeat_modules` | `install_custom_modules.py` 没跑到。ultralytics 版本不对就退回 `8.4.148` |
-| 磁盘满 / 会话被 kill | Kaggle `/kaggle/working` 只有 20GB。跑完一个变体就删掉中间产物（`train_batch*.jpg`、`epoch*.pt`） |
-| 一断网就崩 | Kaggle 开了 Internet 后，长训练中途断网会让 `results.csv` 写入失败。关键结果勤 `make_archive` |
+| `ValueError: Invalid CUDA 'device=0' requested` | 未开启 Accelerator。在 Settings 中选择 GPU |
+| 添加 Input 后仍报 `ModuleNotFoundError` | 自定义模块补丁未执行。先运行 `install_custom_modules.py`，修改源码后需新进程生效 |
+| `No labels found` 或 mAP 恒为 0 | `VisDrone.yaml` 的 `path` 不正确，或数据集未转换为 YOLO 格式；先运行 `visdrone2yolo.py` |
+| `[ERROR] ... repeat_modules` | `install_custom_modules.py` 未执行，或 ultralytics 版本不符（使用 8.4.148） |
+| 磁盘满或会话被终止 | `/kaggle/working` 配额 20GB。每组结束后删除中间产物（`train_batch*.jpg`、`epoch*.pt`） |
+| 训练中断后 `results.csv` 写入失败 | 开启 Internet 后网络中断可能影响写入，关键结果及时打包 |
 
----
+## 6 备选平台
 
-## 6. 备选平台
-
-| 平台 | 免费额度 | 备注 |
+| 平台 | 额度 | 说明 |
 |---|---|---|
-| Kaggle | 30 h/周，P100 16GB | 最省事，不用绑卡，单会话 12h |
-| AutoDL | 新人券 / 按量付费 | 国内直连快，T4/3090 都有；批量跑四组最舒服 |
-| Colab | 免费 T4，时不常断 | 交互式，跑长任务不稳，适合调试 |
-| ModelScope 创空间 | 免费 GPU 额度 | 国内，适合短期实验 |
+| Kaggle | 30 h/周，P100 16GB | 无需绑卡，单会话 12 小时 |
+| AutoDL | 新人券或按量付费 | 国内直连，提供 T4、3090 等 |
+| Colab | 免费 T4 | 适合调试，长任务稳定性较低 |
+| ModelScope 创空间 | 免费 GPU 额度 | 国内平台，适合短期实验 |
 
-四组消融的算力需求不大（每组 100 epoch @ 800px，P100 上大约 6~10 小时），
-Kaggle 一周的 30 小时额度够跑完好几轮。
+四组消融的算力需求：每组 100 epoch、imgsz 800 在 P100 上约 6 至 10 小时，Kaggle 每周额度可完成一轮完整实验。
