@@ -9,8 +9,11 @@
 - 归格使用 bbox 底边中点 `((x1+x2)/2, y2)`，越界时钳到边界格。
 - 每格密度 = 该格加权人数 / 格面积（画面面积 / 格数）。
   `area_m2 <= 0` 表示未标定，此时密度输出 NaN，只保留人数。
-- 峰值格取人数最多的格。阈值分级：`< watch` normal，`< warn` watch，
+- 峰值格取密度最大的格（均匀面积下即人数最多）。阈值分级：`< watch` normal，`< warn` watch，
   `< danger` warn，`>= danger` danger。
+- 透视（斜拍）校正：传入 `row_areas`（每行网格整行的地面面积，m²）时，
+  单元格面积 = `row_areas[r] / cols`，各行用各自的面积算密度；
+  `row_areas` 含 NaN / <=0 视为未标定（密度 NaN，只给人数）。
 - 另外输出 `peak_over_mean`（峰值密度 / 全局平均密度）和 `peak_share`（峰值格人数 / 总人数）。
 
 ## 构建
@@ -102,4 +105,21 @@ int local_density_compute(
 );
 ```
 
-返回 0 成功，-1 空指针，-2 网格参数非法。`local_density_abi_version()` 返回 1。
+返回 0 成功，-1 空指针，-2 网格参数非法。`local_density_abi_version()` 返回 2。
+
+另有按行面积版（透视校正用）：
+
+```c
+int local_density_compute_row(
+    const double *boxes, size_t n_boxes,
+    double width, double height,
+    uint32_t cols, uint32_t rows,
+    const double *row_areas,  // rows 个：每行网格整行的地面面积 m²
+    double people_weight,
+    double watch, double warn, double danger,
+    double *out_counts, double *out_densities, double *out_stats
+);
+```
+
+返回 0 成功，-1 空指针，-2 网格非法，-3 `row_areas` 非法。
+Python 侧在 `local_density(..., row_areas=[...])` 时自动改用该入口。

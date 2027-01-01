@@ -3458,15 +3458,35 @@
       }, 120);
     });
 
-    // 探测后端
-    const online = await testConnection(false);
+    // 探测后端；离线时自动重连（桌面应用 / PWA 可能先于服务打开）
+    let online = await testConnection(false);
+    if (!online) {
+      const offlineHint = '未检测到后端服务，当前为离线演示模式。启用真实推理：'
+        + '双击 修正版代码/启动应用.bat（或运行 python server/desktop.py）；'
+        + '本页每 3 秒自动重连，服务就绪后会自动进入在线模式。';
+      showBanner('warn', offlineHint);
+      let connected = false;
+      for (let i = 1; i <= 200; i++) {
+        await new Promise(r => setTimeout(r, 3000));
+        online = await testConnection(false);
+        if (online) { connected = true; break; }
+        showBanner('warn', offlineHint + '（已自动重试 ' + i + ' 次）');
+      }
+      if (connected) {
+        sessionStorage.setItem('bds_reconnected', '1');
+        location.reload();
+        return;
+      }
+      showBanner('warn', offlineHint + '（自动重连已停止：刷新页面可重新开始）');
+    } else if (sessionStorage.getItem('bds_reconnected') === '1') {
+      sessionStorage.removeItem('bds_reconnected');
+      toast('ok', '后端已连接', '自动重连成功，已进入在线模式');
+    }
     if (online) {
       const s = await Api.status();
       if (s.ok) applyStatus(s);
       toast('ok', '后端已连接', '模式：' + (S.model.mode === 'real' ? '真实推理' : '演示模式') +
         (S.model.device ? ' · 设备 ' + (S.model.device === '0' ? 'GPU' : S.model.device) : ''));
-    } else {
-      showBanner('warn', '未检测到后端服务。界面以离线演示形态运行；启动后端后刷新页面即可获得真实推理。');
     }
     renderStatus();
 

@@ -52,6 +52,8 @@ python visdrone2yolo.py --src D:/datasets/VisDrone2019-DET --dst D:/datasets/Vis
 python train_v8.py --variant v4 --name visdrone_v4
 ```
 > 嫌麻烦直接双击 `一键运行.bat`，它会自动找 Python、装 ultralytics、打补丁、自检、再让你选变体开训。
+>
+> 只想用界面（不训练）：双击 **`启动应用.bat`**，或运行 `python server/desktop.py`，会打开独立应用窗口（PWA 安装、自动估算面积、局部密度热力图等见 `server/README.md`）。
 > `install_custom_modules.py` 会备份原文件为 `*.bak`，并且可以重复执行不会重复插入。
 > 若中途想还原：把 `ultralytics/nn/tasks.py.bak`、`ultralytics/nn/modules/__init__.py.bak` 覆盖回去即可。
 

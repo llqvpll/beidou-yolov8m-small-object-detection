@@ -200,6 +200,9 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
   "area_m2": 100.0, "density": 0.08,
   "level": {"key": "normal", "zh": "正常", "alert": false},
   "occupancy_ratio": 0.0032, "calibrated": true, "thresholds": {"watch":1.0,"warn":2.0,"danger":4.0},
+  "area_estimated": false, "perspective_corrected": false,
+  "gsd_m_per_px": null, "gsd_near_m_per_px": null, "gsd_far_m_per_px": null,
+  "gsd_quality": null, "gsd_n_boxes": null,
   "local": {
     "engine": "rust", "method": "foot_point_grid",
     "grid": {"cols": 4, "rows": 4}, "calibrated": true, "cell_area_m2": 6.25,
@@ -211,6 +214,7 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
                   "bbox_px": [0, 75, 25, 100]},
     "peak_share": 1.0, "global_density": 0.08, "concentration": 16.0,
     "occupied_cells": 1, "total_cells": 16,
+    "estimated": false, "perspective": false,
     "thresholds": {"watch": 1.0, "warn": 2.0, "danger": 4.0}, "message": null
   },
   "risk_level": {"key": "watch", "zh": "关注", "alert": false},
