@@ -3,7 +3,7 @@ name = "local_density"
 version = "0.1.0"
 edition = "2021"
 description = "Local crowd density grid analyzer (Rust cdylib) for the Beidou + YOLOv8m project"
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [lib]
 name = "local_density"

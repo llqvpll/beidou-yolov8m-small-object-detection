@@ -85,9 +85,9 @@ python train_v8.py --variant v4 --quick
 
 ## 许可与引用
 
-- 本项目采用 MIT 许可证，见 [LICENSE](LICENSE)。
-- `custom_modules/gsconv.py` 整理自 [Slim-Neck by GSConv](https://github.com/AlanLi1997/slim-neck-by-gsconv)，使用时请遵守其许可证并引用原文。
-- 检测基座为 [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)（AGPL-3.0），本仓库不包含其源码。
+- 本项目采用 GNU Affero General Public License v3.0（AGPL-3.0），见 [LICENSE](LICENSE)。
+- 项目基于 [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)（AGPL-3.0）改进，包含对 ultralytics 的补丁工具与自定义模块；训练代码、模型权重以及发布的桌面程序与容器镜像均按 AGPL-3.0 分发。对外分发或通过网络提供服务时，需按该许可证提供对应源码。
+- `custom_modules/gsconv.py` 整理自 [Slim-Neck by GSConv](https://github.com/AlanLi1997/slim-neck-by-gsconv)（GPL-3.0，与 AGPL-3.0 兼容），使用时请遵守其许可证并引用原文。
 - VisDrone2019-DET 数据集版权归 VisDrone 挑战赛所有，本仓库不包含数据。
 
 用于论文时请引用 VisDrone、YOLOv8、Slim-Neck (GSConv)、NWD、DySample、EMA 等相关工作。
