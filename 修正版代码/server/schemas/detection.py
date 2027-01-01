@@ -131,6 +131,8 @@ class BeidouInfo(BaseModel):
 
 class ModelInfo(BaseModel):
     weights: str | None = None
+    backend: str | None = None   # pytorch | onnx | tensorrt | openvino | tflite
+    format: str | None = None    # 权重后缀，如 pt / onnx / engine
     device: str | None = None
     cuda_name: str | None = None
     classes: int

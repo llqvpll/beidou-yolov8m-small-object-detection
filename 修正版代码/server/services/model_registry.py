@@ -16,11 +16,29 @@ class ModelRegistry:
         self.mode: str = "demo"
         self.models: dict[str, object] = {}
         self.loaded_variant: str | None = None
+        self.backend: str | None = None        # pytorch | onnx | tensorrt | ...（按权重后缀判定）
         self.run_dir: Path | None = None       # 权重所属训练产物目录（供 /metrics 读取）
         self.model_info: dict = {"classes": len(CLASSES_ZH), "loaded": False}
         self.device: str = "cpu"
         self.ultralytics_ok: bool = False
         self.error: str | None = None
+
+    # ------------------------------------------------------------------ #
+    @staticmethod
+    def detect_backend(weight_path: str) -> str:
+        """按权重后缀判定推理后端。"""
+        suffix = Path(weight_path).suffix.lower()
+        if suffix in (".pt", ".pth"):
+            return "pytorch"
+        if suffix == ".onnx":
+            return "onnx"
+        if suffix in (".engine", ".trt"):
+            return "tensorrt"
+        if suffix in (".xml", ".bin"):
+            return "openvino"
+        if suffix == ".tflite":
+            return "tflite"
+        return suffix.lstrip(".") or "unknown"
 
     # ------------------------------------------------------------------ #
     def ensure_ready(self) -> None:
@@ -94,6 +112,8 @@ class ModelRegistry:
         from ultralytics import YOLO
 
         m = YOLO(weights)
+        backend = self.detect_backend(weights)
+        self.backend = backend
         # 轻量预热，避免首帧卡顿
         try:
             import numpy as np
@@ -105,16 +125,17 @@ class ModelRegistry:
 
         self.models["default"] = m
         self.loaded_variant = weights
-        # 训练产物布局是 <run>/weights/best.pt，再上一级才是 run 目录。
+        # 训练产物布局是 <run>/weights/best.pt（导出件在 weights/export/best.onnx），
+        # 向上最多找 3 层，认领含 results.csv / args.yaml 的 run 目录。
         # 必须确认目录里真有训练产物才认领，否则外部预训练权重（如直接放在某个
         # 文件夹下的 best.pt）会把 C:/ 之类无关目录当成 run 目录，导致 /metrics 读空。
         try:
             p = Path(weights).resolve()
-            cand = p.parent.parent
-            if cand.is_dir() and ((cand / "results.csv").exists() or (cand / "args.yaml").exists()):
-                self.run_dir = cand
-            else:
-                self.run_dir = None
+            self.run_dir = None
+            for cand in list(p.parents)[:3]:
+                if cand.is_dir() and ((cand / "results.csv").exists() or (cand / "args.yaml").exists()):
+                    self.run_dir = cand
+                    break
         except Exception:  # noqa: BLE001
             self.run_dir = None
 
@@ -147,6 +168,8 @@ class ModelRegistry:
 
         self.model_info = {
             "weights": weights,
+            "backend": backend,
+            "format": Path(weights).suffix.lower().lstrip("."),
             "device": self.device,
             "cuda_name": cuda_name,
             "classes": n_classes,

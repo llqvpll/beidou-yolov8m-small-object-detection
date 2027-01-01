@@ -98,7 +98,7 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
 | GET | `/api/v1/status` | 运行状态总览 | `StatusResponse` |
 | GET | `/api/v1/classes` | 检测类别（中英文+颜色） | `list[ClassInfo]` |
 | GET | `/api/v1/beidou` | 北斗定位信息 | `BeidouInfo` |
-| GET | `/api/v1/models` | 权重候选与加载情况 | `{mode, loaded, loaded_variant, device, error, candidates, candidates_exist}` |
+| GET | `/api/v1/models` | 权重候选与加载情况 | `{mode, loaded, loaded_variant, backend, model_info, device, error, candidates, candidates_exist}` |
 
 > `/` 归前端：服务信息已从 `/` 移到 `/info`。若把前端挂在根路径又保留 `/` 路由，
 > 页面会被 JSON 路由抢先命中（返回 `application/json` 而非 `index.html`）。
@@ -460,6 +460,8 @@ curl -s http://127.0.0.1:8000/metrics
 | `APP_METRICS_ENABLED` | `true` | 是否暴露 §4.4 训练指标接口 |
 | `APP_METRICS_COMPARE_GLOB` | `对比_*.txt` | 消融对比文件名（相对 run 目录的上一级） |
 | `APP_VIDEO_CODEC` | `avc1` | 视频输出首选编码器：`avc1`(->H.264，浏览器可播)｜`mp4v`｜`XVID`。不可用会自动降级，见 §4.3 |
+| `APP_VIDEO_FRAME_STRIDE` / `TRACK_REUSE` / `MAX_CONCURRENT` | `1`/`true`/`1` | 视频跳帧复用与并发限流（见 §4.3） |
+| `APP_JOB_MAX_ITEMS` / `TTL_HOURS` / `PRUNE_OUTPUT` | `200`/`72`/`false` | 任务库上限 / 过期时长 / 是否连带删输出目录（见 §4.3） |
 | `APP_CROWD_ENABLED` | `true` | 是否启用人群密度分析 |
 | `APP_CROWD_PEOPLE_WEIGHT` | `1.0` | `people`（密集人群）类每框折算人数 |
 | `APP_CROWD_WATCH/WARN/DANGER` | `1.0/2.0/4.0` | 密度分级阈值（人/m²） |
@@ -469,15 +471,19 @@ curl -s http://127.0.0.1:8000/metrics
 | `APP_CROWD_LOCAL_CONFIRM_FRAMES/RELEASE_FRAMES` | `3/5` | 局部告警连续触发 / 解除帧数 |
 | `APP_CROWD_CHECKPOINT_FRAMES` | `300` | 视频处理中间统计落盘间隔（帧） |
 | `APP_CROWD_AUTO_GSD` | `true` | 未标定时按行人框尺寸自动估算比例尺（GSD） |
-| `APP_CROWD_PERSON_WIDTH_M` | `0.45` | 行人参考身宽（米），用于 GSD 估算 |
+| `APP_CROWD_PERSON_WIDTH_M` | `0.45` | 行人参考身宽（米），用于 GSD 估算（宽高比异常框不参与） |
+| `APP_CROWD_PERSON_HEIGHT_M` | `1.65` | 身高先验（米）：框宽不足 1px 时兜底估算 GSD |
 | `APP_CROWD_AUTO_GSD_MIN_BOXES` | `8` | 自动估算所需的最少行人框数 |
 | `APP_CROWD_AUTO_GSD_BANDS` / `MIN_PER_BAND` | `16/3` | 按行估算 GSD 的横带数与每带最少行人框数 |
 
 权重解析顺序（`weights_candidates`）
 
 ```
-APP_WEIGHTS（若设置）
--> 对 RUN_NAMES 中的每个名字，遍历 RUNS_DIRS 各根目录： <根>/<run名>/weights/best.pt
+APP_WEIGHTS（若设置，可为 .pt / .onnx / .engine）
+-> 对 RUN_NAMES 中的每个名字，遍历 RUNS_DIRS 各根目录：
+     <根>/<run名>/weights/best.pt                               （始终列入，优先）
+     <根>/<run名>/weights/best.onnx | best.engine               （存在时追加）
+     <根>/<run名>/weights/export/best.onnx | best.engine        （存在时追加，导出脚本默认输出位置）
 -> 再对 FALLBACK_RUN_NAMES 做同样遍历
 ```
 
@@ -485,6 +491,12 @@ APP_WEIGHTS（若设置）
 都优先于「兜底 run」，这修掉了一个静默错误：原先候选表里 `visdrone_v4` 指向项目内
 不存在的 `runs/train/`，于是冒烟测试的玩具模型 `smoke_v4/weights/best.pt` 会被当作真实权重加载
 （参数量与 mAP 全错，但接口一切正常，很难察觉）。
+
+模型后端：按权重后缀判定 `backend`——`.pt` → `pytorch`，`.onnx` → `onnx`（ONNX Runtime），
+`.engine`/`.trt` → `tensorrt`，`.xml` → `openvino`，`.tflite` → `tflite`。
+`GET /api/v1/models` 与 `/api/v1/status` 的 `model.backend` / `model.format` 均会返回，
+前端顶栏模型标签会额外显示后端标记（如 `best.onnx · ONNX`）；模型选择器可直接切换到导出的
+ONNX / TensorRT 权重。导出方法见 `修正版代码/README.md` 的「模型导出（ONNX / TensorRT）」。
 
 排查用：`GET /api/v1/models` 会返回全部候选与各自是否存在；`GET /api/v1/status` 的
 `model.run` / `model.params` 可直接核对加载的是哪份权重（v4 = `17,552,134`）。

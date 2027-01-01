@@ -186,16 +186,29 @@
           if (maxV > 0) {
             const iw = this.img.width, ih = this.img.height;
             const cw = iw / cols, ch = ih / rows;
+            // 热力图平滑：先画到 cols×rows 的离屏画布，再放大（双线性平滑）+ 模糊叠加，
+            // 避免逐格硬边色块（硬分箱的视觉割裂感）；离屏画布按实例缓存复用。
+            const off = this._heat || (this._heat = document.createElement('canvas'));
+            if (off.width !== cols) off.width = cols;
+            if (off.height !== rows) off.height = rows;
+            const octx = off.getContext('2d');
+            octx.clearRect(0, 0, cols, rows);
             for (let r = 0; r < rows; r++) {
               for (let c = 0; c < cols; c++) {
                 const x = +((vals[r] || [])[c] || 0);
                 if (!(x > 0)) continue;
                 const t = Math.min(1, x / maxV);
-                ctx.fillStyle = 'hsla(' + Math.round(55 - 55 * t) + ', 95%, 52%, ' +
-                  (0.10 + 0.35 * t).toFixed(3) + ')';
-                ctx.fillRect(c * cw, r * ch, cw, ch);
+                octx.fillStyle = 'hsla(' + Math.round(55 - 55 * t) + ', 95%, 52%, ' +
+                  (0.35 + 0.55 * t).toFixed(3) + ')';
+                octx.fillRect(c, r, 1, 1);
               }
             }
+            ctx.save();
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.filter = 'blur(' + Math.max(2, Math.min(iw, ih) * 0.015).toFixed(1) + 'px)';
+            ctx.drawImage(off, 0, 0, iw, ih);
+            ctx.restore();
             ctx.save();
             ctx.strokeStyle = 'rgba(255,120,60,0.35)';
             ctx.lineWidth = 1 / v.scale;

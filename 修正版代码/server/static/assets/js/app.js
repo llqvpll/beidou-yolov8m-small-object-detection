@@ -90,8 +90,9 @@
     pd.innerHTML = '<span class="dot"></span>设备 ' + U.esc(dev);
 
     const wn = m.weightsLabel || (m.weights ? String(m.weights).split(/[\\/]/).pop() : (m.mode === 'real' ? '已加载' : '未加载'));
+    const bkTxt = m.backend && m.backend !== 'pytorch' ? ' · ' + String(m.backend).toUpperCase() : '';
     pv.className = 'chip';
-    pv.innerHTML = '<span class="dot"></span>模型 ' + U.esc(wn);
+    pv.innerHTML = '<span class="dot"></span>模型 ' + U.esc(wn + bkTxt);
 
     // 状态栏
     const sc = $('#st-conn');
@@ -2770,6 +2771,7 @@
     S.model.device = d.device;
     S.model.cudaName = d.cudaName;
     S.model.weights = d.weights;
+    S.model.backend = d.backend;
     S.model.weightsLabel = d.weights ? ModelSelector.label(d.weights) : null;
     S.model.loaded = d.loaded;
     S.model.engineAvailable = d.engineAvailable;

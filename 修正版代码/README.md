@@ -80,8 +80,10 @@ python export_model.py --weights ... --format onnx --half --dynamic
 python export_model.py --weights ... --format engine --device 0      # TensorRT（需 GPU）
 ```
 
-- 默认导出到 `<权重目录>/export/`，可用 `--out` 指定；
-- 导出后用环境变量 `APP_WEIGHTS` 指向导出文件，服务端会自动用对应后端加载；
+- 默认导出到 `<权重目录>/export/`，可用 `--out` 指定；`weights/` 或 `weights/export/` 下的
+  `best.onnx` / `best.engine` 会自动进入服务端权重候选，前端模型选择器可直接切换；
+- 导出后也可用环境变量 `APP_WEIGHTS` 指向导出文件，服务端按后缀自动选后端
+  （`pytorch` / `onnx` / `tensorrt` / `openvino`），顶栏模型标签会显示后端标记；
 - TensorRT engine 与导出机器的 GPU / 驱动 / TensorRT 版本绑定，不可跨机拷贝；
 - 常用可选参数：`--half`（FP16）、`--int8`（量化）、`--dynamic`（动态 batch/尺寸）、`--opset 12`。
 

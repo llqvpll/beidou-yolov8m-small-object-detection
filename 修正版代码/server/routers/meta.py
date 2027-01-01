@@ -57,6 +57,8 @@ def models(registry: ModelRegistry = Depends(get_registry)) -> dict:
         "mode": registry.mode,
         "loaded": registry.is_real(),
         "loaded_variant": registry.loaded_variant,
+        "backend": registry.backend,
+        "model_info": registry.model_info,
         "device": registry.device,
         "error": registry.error,
         "candidates": registry.settings.weights_candidates,

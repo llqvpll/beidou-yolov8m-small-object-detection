@@ -196,7 +196,13 @@ class Settings(BaseSettings):
         # run 名在外层循环：保证「正式 run 在任何根目录下的产物」都优先于「兜底 run」
         for name in names:
             for root in roots:
-                cands.append(str(Path(root) / name / "weights" / "best.pt"))
+                base = Path(root) / name
+                cands.append(str(base / "weights" / "best.pt"))
+                # 导出的部署格式（见 export_model.py）：weights/best.onnx|.engine 或 weights/export/
+                for extra in ("best.onnx", "best.engine"):
+                    for p in (base / "weights" / extra, base / "weights" / "export" / extra):
+                        if p.exists() and str(p) not in cands:
+                            cands.append(str(p))
 
         # 始终可选的额外权重（与 APP_WEIGHTS 解耦，只控制「默认加载哪一个」）。
         # 重复路径会被去重，保持原顺序。
