@@ -26,6 +26,8 @@ src/
 ├── 首次安装.bat                            # 创建项目内 .venv 并安装服务端依赖
 ├── 启动应用.bat                            # 启动桌面应用（优先使用 .venv）
 ├── export_model.py                         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
+├── launcher.py                             # 桌面应用打包入口（PyInstaller）
+├── build_desktop.py                        # 打包独立 exe（lite / full）
 ├── server/                                 # FastAPI 后端：core/ routers/ schemas/ services/ static/ tests/
 ├── rust_density/                           # 局部人群密度 Rust 动态库
 │   ├── src/lib.rs                          #   网格局部密度算法、C ABI 与单元测试
@@ -67,7 +69,17 @@ python train_v8.py --variant v4 --name visdrone_v4
 
 `一键运行.bat` 可自动完成查找 Python、安装 ultralytics、注册模块、自检并选择变体开始训练。
 
-仅使用界面（不训练）：首次双击 `首次安装.bat`（创建 `.venv` 并安装 `server/requirements.txt`），之后双击 `启动应用.bat`（或运行 `python server/desktop.py`）打开独立应用窗口；功能说明见 `server/README.md`。
+仅使用界面（不训练）：首次双击 `首次安装.bat`（创建 `.venv` 并安装 `server/requirements.txt`，含原生窗口库 pywebview），之后双击 `启动应用.bat` 打开原生窗口（WebView2）。未安装 pywebview 时回退为 Edge/Chrome 应用窗口。
+
+打包为独立 exe（不依赖 Python 环境与浏览器）：
+
+```bash
+pip install pyinstaller pywebview
+python build_desktop.py --mode full     # 完整版（含推理依赖，体积较大）
+python build_desktop.py --mode lite     # 轻量版（不含 torch/ultralytics，演示模式）
+```
+
+输出位于 `%LOCALAPPDATA%/Programs/BDS-YOLO/BDS-YOLO.exe`；运行时输出、窗口数据与日志写入 `%LOCALAPPDATA%/BDS-YOLO/`。`full` 模式会将 `src/weights/best.pt`（或默认训练产物路径下的权重）与 `server/native` 的 Rust 动态库一并打包，无外部权重时使用内嵌权重。功能说明见 `server/README.md`。
 
 `install_custom_modules.py` 将原文件备份为 `*.bak`，可重复执行。还原时用备份覆盖 `ultralytics/nn/tasks.py` 与 `ultralytics/nn/modules/__init__.py` 即可。
 

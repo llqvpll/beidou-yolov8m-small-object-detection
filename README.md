@@ -45,6 +45,7 @@
 │   ├── KAGGLE.md / 一键运行.bat
 │   ├── 首次安装.bat / 启动应用.bat
 │   ├── export_model.py         # 导出 ONNX / TensorRT / OpenVINO / TorchScript
+│   ├── launcher.py / build_desktop.py  # 桌面应用打包入口与 PyInstaller 打包脚本
 │   ├── server/                 # FastAPI 后端：core/ routers/ schemas/ services/ static/ tests/
 │   └── rust_density/           # 局部密度 Rust 动态库
 ├── docs/                       # 技术报告与调研文档（索引见 docs/README.md）
@@ -67,7 +68,11 @@ python train_v8.py --variant v4      # 训练（需 GPU；CPU 可加 --quick 冒
 
 ### 桌面应用
 
-首次使用双击 `src/首次安装.bat`，创建项目内 `.venv` 并安装 `server/requirements.txt`；之后双击 `src/启动应用.bat` 启动后端并打开独立窗口。也可在浏览器打开后安装为 PWA 应用。
+方式一（源码运行）：首次使用双击 `src/首次安装.bat`，创建项目内 `.venv` 并安装 `server/requirements.txt`；之后双击 `src/启动应用.bat`，后端以内置服务启动并在原生窗口（WebView2，pywebview）中打开。未安装 pywebview 时回退为 Edge/Chrome 应用窗口。
+
+方式二（独立 exe）：在 `src` 下执行 `python build_desktop.py --mode full`，生成 `%LOCALAPPDATA%/Programs/BDS-YOLO/BDS-YOLO.exe`。双击即可运行，不依赖 Python 环境与浏览器；运行输出与日志位于 `%LOCALAPPDATA%/BDS-YOLO/`。
+
+也可在浏览器打开后安装为 PWA 应用。
 
 无 GPU 时可先生成合成数据做冒烟测试：
 

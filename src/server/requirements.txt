@@ -17,8 +17,14 @@ opencv-python>=4.7
 # 固定 8.4.148：项目代码按该版本核对
 ultralytics==8.4.148
 
+# ---- 桌面原生窗口（pywebview；不装时启动器回退 Edge/Chrome 应用窗口）----
+pywebview>=5.0
+
 # ---- 可选：sahi 切片增强（不装也能跑，内置切片仍可用）----
 # sahi>=0.11
+
+# ---- 可选：打包独立 exe（python build_desktop.py --mode full）----
+# pyinstaller>=6.0
 
 # ---- 可选：JSON 结构化日志 ----
 python-json-logger>=2.0

@@ -432,8 +432,9 @@ JSON 格式的检测请求必须发送到 `/detect/json`；发送到 `/detect` �
 
 桌面应用与 PWA：
 
-- 首次使用双击 `src/首次安装.bat`，创建 `.venv` 并安装 `server/requirements.txt`。
-- 之后双击 `src/启动应用.bat`，优先使用 `.venv` 中的 Python 启动后端并以独立应用窗口打开（pywebview 原生窗口、Edge/Chrome `--app` 模式，关闭窗口停止服务）。
+- 首次使用双击 `src/首次安装.bat`，创建 `.venv` 并安装 `server/requirements.txt`（含 pywebview）。
+- 之后双击 `src/启动应用.bat`，优先使用 `.venv` 中的 Python 启动后端并以原生窗口（WebView2，pywebview）打开；未安装 pywebview 时回退 Edge/Chrome `--app` 模式，关闭窗口即停止服务。
+- 独立 exe：在 `src` 下执行 `python build_desktop.py --mode full`，生成 `%LOCALAPPDATA%/Programs/BDS-YOLO/BDS-YOLO.exe`，运行时不依赖 Python 与浏览器；用户数据（输出、窗口存储、app.log）位于 `%LOCALAPPDATA%/BDS-YOLO/`。
 - 也可在浏览器打开后选择“安装为应用”，以 standalone 模式运行。相关文件：`static/manifest.webmanifest`、`static/sw.js`、`static/icons/`。
 
 部署说明：

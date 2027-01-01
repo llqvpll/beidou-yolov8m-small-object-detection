@@ -33,6 +33,9 @@ def find_ultralytics_dir() -> Path:
 
 
 def is_installed() -> bool:
+    # 打包运行（PyInstaller）：随程序打包的 ultralytics 字节码已包含补丁，无法也不必再改源码
+    if getattr(sys, "frozen", False):
+        return True
     try:
         ult = find_ultralytics_dir()
     except ImportError:

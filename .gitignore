@@ -62,3 +62,8 @@ Thumbs.db
 
 # PWA 图标（应用外壳需要，允许入库）
 !src/server/static/icons/*.png
+
+# ---------- PyInstaller 打包产物 ----------
+dist/
+build/
+*.spec
