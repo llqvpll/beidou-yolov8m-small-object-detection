@@ -457,6 +457,13 @@ APP_WEIGHTS（若设置）
 
 ## 8. 部署
 
+### 桌面应用 / PWA
+
+- 双击 `修正版代码/启动应用.bat`：自动启动后端并用独立应用窗口打开（优先 pywebview 原生窗口，
+  其次 Edge/Chrome `--app` 模式，关闭窗口即停止服务）。
+- 或在浏览器打开工作台后，点右下角「安装为应用」（PWA）：之后从开始菜单 / 桌面图标启动，
+  以 standalone 模式运行。相关文件：`static/manifest.webmanifest`、`static/sw.js`、`static/icons/`。
+
 - 健康检查：k8s 用 `GET /healthz`（liveness）与 `GET /readyz`（readiness）。
 - 就绪判断：`/readyz` 在 lifespan 完成后即 200；是否真的 `real` 看 `/api/v1/status` 的 `mode`。
 - 静态资源：前端（`server/static/`，零依赖 SPA）已挂载在根路径 `/`，与 API 同源发布。

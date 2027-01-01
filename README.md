@@ -58,6 +58,11 @@ python visdrone2yolo.py --src <VisDrone2019-DET> --dst <dst> --mode copy  # 3) �
 python train_v8.py --variant v4      # 4) 训练（需 GPU；CPU 仅建议 --quick 冒烟）
 ```
 
+### 当作桌面应用使用
+
+双击 `修正版代码/启动应用.bat`：自动起后端并打开独立应用窗口（不再占用浏览器标签页）。
+也可以在浏览器打开工作台后，点右下角「安装为应用」，之后从开始菜单 / 桌面图标启动（PWA）。
+
 无 GPU 时先本地冒烟（无需数据集）：
 ```bash
 python make_smoke_data.py

@@ -57,3 +57,6 @@ Thumbs.db
 **/server/native/*.dylib
 **/server/native/*.pdb
 **/server/native/*.d
+
+# PWA 图标（应用外壳需要，允许入库）
+!修正版代码/server/static/icons/*.png

@@ -19,6 +19,11 @@ from .routers import detect, files, health, jobs, meta, metrics, track, video
 
 log = logging.getLogger("server")
 
+# Windows 下 .webmanifest 常被识别成二进制，这里显式声明
+import mimetypes
+mimetypes.add_type("application/manifest+json", ".webmanifest")
+mimetypes.add_type("text/javascript", ".js")
+
 # 前端静态资源目录（零依赖 SPA，随后端一起发布）
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
