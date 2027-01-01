@@ -326,3 +326,25 @@ def test_auto_gsd_quality_flag():
     r = analyze(boxes, 1280, 720)
     assert r["area_estimated"] is True
     assert r["gsd_quality"] == "poor"
+
+
+def test_tilted_view_perspective_correction():
+    """斜拍（梯形）：远端框小、近端框大 -> 按行估算 GSD 并分行计算面积。
+
+    上边 0.45m 能放 12 个框（远，GSD 大），下边只能放 4 个框的 3 倍宽（近，GSD 小）。
+    同样 10 人/格，近处格密度应远高于远处格。
+    """
+    top = [_box(100, 10, 112, 40, CLS_PEDESTRIAN) for _ in range(10)]    # 宽 12px，y2=40（第 0 带）
+    bottom = [_box(100, 660, 136, 690, CLS_PEDESTRIAN) for _ in range(10)]  # 宽 36px，y2=690（最后一带）
+    r = analyze(top + bottom, 1280, 720, local_cols=4, local_rows=4)
+
+    assert r["area_estimated"] is True
+    assert r["perspective_corrected"] is True
+    assert r["gsd_far_m_per_px"] == pytest.approx(0.0375, abs=2e-3)   # 远
+    assert r["gsd_near_m_per_px"] == pytest.approx(0.0125, abs=2e-3)  # 近
+    assert r["gsd_near_m_per_px"] < r["gsd_far_m_per_px"]
+    # 近处格面积小 -> 密度更高；峰值格应在底部行
+    loc = r["local"]
+    assert loc["densities"][3][0] > loc["densities"][0][0]
+    assert loc["peak_cell"]["row"] == 3
+    assert loc["peak_density"] > 0.5

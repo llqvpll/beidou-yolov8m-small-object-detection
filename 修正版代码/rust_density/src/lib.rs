@@ -40,7 +40,7 @@ pub const STAT_TOTAL_CELLS: usize = 11;
 pub const STAT_PEAK_SHARE: usize = 12;
 pub const STAT_CELL_AREA_M2: usize = 13;
 pub const STAT_TOTAL_RAW: usize = 14;
-pub const STAT_RESERVED: usize = 15;
+pub const STAT_TOTAL_AREA: usize = 15;
 
 /// 局部密度计算结果（与 Python 侧字典一一对应）。
 #[derive(Debug, Clone)]
@@ -87,14 +87,17 @@ fn cell_index(v: f64, extent: f64, n: usize) -> usize {
     }
 }
 
-/// 核心计算。`boxes` 为扁平数组，每 6 个 `f64` 一个框（x1,y1,x2,y2,class_id,conf）。
-pub fn compute_grid(
+/// 核心计算（按行面积版）：`row_areas[r]` 是第 r 行网格**整行**的地面面积（m²），
+/// 单元格面积 = row_areas[r] / cols。梯形（斜拍）画面下每行面积不同，
+/// 密度按各自单元格面积计算，峰值格取"密度最大"而不是"人数最多"。
+/// row_areas 含 NaN / <=0 时视为未标定：密度输出 NaN，只给局部人数。
+pub fn compute_grid_row_areas(
     boxes: &[f64],
     width: f64,
     height: f64,
     cols: usize,
     rows: usize,
-    area_m2: Option<f64>,
+    row_areas: &[f64],
     people_weight: f64,
     watch: f64,
     warn: f64,
@@ -151,30 +154,49 @@ pub fn compute_grid(
     let total_weighted: f64 = counts.iter().sum();
     let total_raw = n_ped + n_ppl;
 
-    let calibrated = matches!(area_m2, Some(a) if a.is_finite() && a > 0.0);
-    let area = if calibrated { area_m2.unwrap_or(0.0) } else { 0.0 };
-    let cell_area = if calibrated {
-        area / (ncells as f64)
+    let calibrated = row_areas.len() == rows
+        && row_areas.iter().all(|a| a.is_finite() && *a > 0.0);
+    let total_area: f64 = if calibrated {
+        row_areas.iter().sum()
     } else {
         f64::NAN
     };
 
     let mut densities = vec![f64::NAN; ncells];
-    if calibrated && cell_area > 0.0 {
-        for (dst, c) in densities.iter_mut().zip(counts.iter()) {
-            *dst = *c / cell_area;
+    if calibrated {
+        for (i, d) in densities.iter_mut().enumerate() {
+            let r = i / cols;
+            *d = counts[i] / (row_areas[r] / (cols as f64));
         }
     }
 
-    // 峰值单元格：人数最多（均匀网格下同时是密度最大）。
-    let mut peak_idx: Option<usize> = None;
-    let mut peak_count = 0.0f64;
-    for (i, c) in counts.iter().enumerate() {
-        if *c > peak_count {
-            peak_count = *c;
-            peak_idx = Some(i);
+    // 峰值单元格：已标定时按密度最大（各行面积可不同）；未标定时按人数最多。
+    let peak_idx: Option<usize> = if calibrated {
+        let mut best: Option<usize> = None;
+        let mut best_v = f64::NEG_INFINITY;
+        for (i, c) in counts.iter().enumerate() {
+            if *c <= 0.0 {
+                continue;
+            }
+            let d = densities[i];
+            if d.is_finite() && d > best_v {
+                best_v = d;
+                best = Some(i);
+            }
         }
-    }
+        best
+    } else {
+        let mut best: Option<usize> = None;
+        let mut best_v = 0.0f64;
+        for (i, c) in counts.iter().enumerate() {
+            if *c > best_v {
+                best_v = *c;
+                best = Some(i);
+            }
+        }
+        best
+    };
+    let peak_count = peak_idx.map(|i| counts[i]).unwrap_or(0.0);
 
     let (peak_row, peak_col) = match peak_idx {
         Some(i) => ((i / cols) as f64, (i % cols) as f64),
@@ -189,7 +211,7 @@ pub fn compute_grid(
     };
 
     let global_density = if calibrated {
-        total_weighted / area
+        total_weighted / total_area
     } else {
         f64::NAN
     };
@@ -212,6 +234,11 @@ pub fn compute_grid(
     } else {
         0.0
     };
+    let avg_cell_area = if calibrated {
+        total_area / (ncells as f64)
+    } else {
+        f64::NAN
+    };
 
     let mut stats = [0.0f64; STAT_LEN];
     stats[STAT_TOTAL_WEIGHTED] = total_weighted;
@@ -227,15 +254,39 @@ pub fn compute_grid(
     stats[STAT_OCCUPIED_CELLS] = occupied_cells;
     stats[STAT_TOTAL_CELLS] = ncells as f64;
     stats[STAT_PEAK_SHARE] = peak_share;
-    stats[STAT_CELL_AREA_M2] = cell_area;
+    stats[STAT_CELL_AREA_M2] = avg_cell_area;
     stats[STAT_TOTAL_RAW] = total_raw;
-    stats[STAT_RESERVED] = 0.0;
+    stats[STAT_TOTAL_AREA] = total_area;
 
     GridOutcome {
         counts,
         densities,
         stats,
     }
+}
+
+/// 均匀面积版（兼容原接口）：整幅一个面积，均分到每格。
+pub fn compute_grid(
+    boxes: &[f64],
+    width: f64,
+    height: f64,
+    cols: usize,
+    rows: usize,
+    area_m2: Option<f64>,
+    people_weight: f64,
+    watch: f64,
+    warn: f64,
+    danger: f64,
+) -> GridOutcome {
+    let rows = rows.max(1);
+    let row_areas: Vec<f64> = match area_m2 {
+        Some(a) if a.is_finite() && a > 0.0 => vec![a / (rows as f64); rows],
+        _ => vec![f64::NAN; rows],
+    };
+    compute_grid_row_areas(
+        boxes, width, height, cols, rows, &row_areas,
+        people_weight, watch, warn, danger,
+    )
 }
 
 /// C ABI：供 Python `ctypes` 调用。
@@ -318,10 +369,84 @@ pub unsafe extern "C" fn local_density_compute(
     0
 }
 
+/// C ABI：按行面积版（斜拍/梯形画面，每行网格整行的地面面积不同）。
+///
+/// * `row_areas` 长度必须等于 `rows`；单元格面积 = `row_areas[r] / cols`。
+/// 返回 0 成功；-1 空指针；-2 网格非法；-3 row_areas 非法。
+///
+/// # Safety
+/// 同 `local_density_compute`；`row_areas` 必须指向 `rows` 个合法的 `f64`。
+#[no_mangle]
+pub unsafe extern "C" fn local_density_compute_row(
+    boxes: *const f64,
+    n_boxes: usize,
+    width: f64,
+    height: f64,
+    cols: u32,
+    rows: u32,
+    row_areas: *const f64,
+    people_weight: f64,
+    watch: f64,
+    warn: f64,
+    danger: f64,
+    out_counts: *mut f64,
+    out_densities: *mut f64,
+    out_stats: *mut f64,
+) -> i32 {
+    if cols == 0 || rows == 0 {
+        return -2;
+    }
+    let Some(ncells) = (cols as usize).checked_mul(rows as usize) else {
+        return -2;
+    };
+    if ncells > 16_777_216 {
+        return -2;
+    }
+    if out_counts.is_null() || out_densities.is_null() || out_stats.is_null() {
+        return -1;
+    }
+    if n_boxes > 0 && boxes.is_null() {
+        return -1;
+    }
+    if row_areas.is_null() {
+        return -1;
+    }
+    let ra: &[f64] = unsafe { slice::from_raw_parts(row_areas, rows as usize) };
+    if ra.iter().any(|a| !a.is_finite() || *a <= 0.0) {
+        return -3;
+    }
+
+    let boxes_slice: &[f64] = if n_boxes == 0 {
+        &[]
+    } else {
+        unsafe { slice::from_raw_parts(boxes, n_boxes * BOX_STRIDE) }
+    };
+
+    let out = compute_grid_row_areas(
+        boxes_slice,
+        width,
+        height,
+        cols as usize,
+        rows as usize,
+        ra,
+        people_weight,
+        watch,
+        warn,
+        danger,
+    );
+
+    unsafe {
+        std::ptr::copy_nonoverlapping(out.counts.as_ptr(), out_counts, ncells);
+        std::ptr::copy_nonoverlapping(out.densities.as_ptr(), out_densities, ncells);
+        std::ptr::copy_nonoverlapping(out.stats.as_ptr(), out_stats, STAT_LEN);
+    }
+    0
+}
+
 /// 版本号，方便 Python 侧确认动态库匹配。
 #[no_mangle]
 pub extern "C" fn local_density_abi_version() -> u32 {
-    1
+    2
 }
 
 #[cfg(test)]
@@ -468,6 +593,52 @@ mod tests {
     }
 
     #[test]
+    fn row_areas_trapz_peak_by_density() {
+        // 梯形画面：近处（行3）整行面积小，远处（行0）整行面积大。
+        // 同样 1 个人，近处格的密度应更高 -> 峰值按密度选在行3。
+        let b = boxes(&[
+            (5.0, 10.0, 15.0, 20.0, CLS_PEDESTRIAN),
+            (5.0, 660.0, 15.0, 690.0, CLS_PEDESTRIAN),
+        ]);
+        let ra = [200.0, 150.0, 100.0, 50.0];
+        let r = compute_grid_row_areas(&b, 100.0, 100.0, 4, 4, &ra, 1.0, 1.0, 2.0, 4.0);
+        approx(r.densities[0], 0.02);          // 1 / (200/4)
+        approx(r.densities[3 * 4], 0.08);      // 1 / (50/4)
+        assert_eq!(r.stats[STAT_PEAK_ROW], 3.0);
+        assert_eq!(r.stats[STAT_PEAK_COL], 0.0);
+        approx(r.stats[STAT_GLOBAL_DENSITY], 2.0 / 500.0);
+        approx(r.stats[STAT_TOTAL_AREA], 500.0);
+    }
+
+    #[test]
+    fn c_abi_row_areas() {
+        let b = boxes(&[(5.0, 660.0, 15.0, 690.0, CLS_PEDESTRIAN)]);
+        let mut counts = [0.0f64; 16];
+        let mut dens = [0.0f64; 16];
+        let mut stats = [0.0f64; STAT_LEN];
+        let ra = [200.0f64, 150.0, 100.0, 50.0];
+        let rc = unsafe {
+            local_density_compute_row(
+                b.as_ptr(), 1, 100.0, 100.0, 4, 4, ra.as_ptr(),
+                1.0, 1.0, 2.0, 4.0,
+                counts.as_mut_ptr(), dens.as_mut_ptr(), stats.as_mut_ptr(),
+            )
+        };
+        assert_eq!(rc, 0);
+        approx(dens[3 * 4], 0.08);
+        // row_areas 非法 -> -3
+        let bad = [200.0f64, 150.0, 100.0, 0.0];
+        let rc = unsafe {
+            local_density_compute_row(
+                b.as_ptr(), 1, 100.0, 100.0, 4, 4, bad.as_ptr(),
+                1.0, 1.0, 2.0, 4.0,
+                counts.as_mut_ptr(), dens.as_mut_ptr(), stats.as_mut_ptr(),
+            )
+        };
+        assert_eq!(rc, -3);
+    }
+
+    #[test]
     fn c_abi_roundtrip() {
         let b = boxes(&[(5.0, 60.0, 15.0, 90.0, CLS_PEDESTRIAN)]);
         let mut counts = [0.0f64; 16];
@@ -495,7 +666,7 @@ mod tests {
         approx(counts[3 * 4 + 0], 1.0);
         approx(dens[3 * 4 + 0], 1.0 / 6.25);
         approx(stats[STAT_TOTAL_WEIGHTED], 1.0);
-        assert_eq!(local_density_abi_version(), 1);
+        assert_eq!(local_density_abi_version(), 2);
 
         // 空指针防护
         let rc = unsafe {

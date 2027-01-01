@@ -230,6 +230,10 @@ UI 应以 `mode` 决定：真实模式展示框；演示模式展示占位/演�
   估算用 pedestrian 框宽度中位数 ÷ 参考肩宽（0.45 m）反推 GSD，结果带
   `area_estimated` / `gsd_m_per_px` / `gsd_quality` / `gsd_n_boxes` 字段，
   `message` 会注明"非实测"；`people` 多人框与不足 `gsd_n_boxes` 下限时不参与估算。
+- 斜拍/梯形画面：上下比例尺不同时，会按横带分别估算 GSD 并线性拟合出 mpp(y)，
+  每行网格用各自的地面面积（`row_areas`），结果带 `perspective_corrected` /
+  `gsd_near_m_per_px`（近）/ `gsd_far_m_per_px`（远）；近/远比值超出 [1.05, 8]
+  或带数据不足时回退整幅中位数，不强行校正。
 
 ### 4.3 视频检测（异步任务）
 
@@ -415,6 +419,7 @@ APP_VIDEO_CODEC=avc1    # 候选表 avc1(->H.264) > mp4v > XVID
 | `APP_CROWD_AUTO_GSD` | `true` | 未标定时按行人框尺寸自动估算比例尺（GSD） |
 | `APP_CROWD_PERSON_WIDTH_M` | `0.45` | 行人参考身宽（米），用于 GSD 估算 |
 | `APP_CROWD_AUTO_GSD_MIN_BOXES` | `8` | 自动估算所需的最少行人框数 |
+| `APP_CROWD_AUTO_GSD_BANDS` / `MIN_PER_BAND` | `16/3` | 按行估算 GSD 的横带数与每带最少行人框数 |
 
 权重解析顺序（`weights_candidates`）
 

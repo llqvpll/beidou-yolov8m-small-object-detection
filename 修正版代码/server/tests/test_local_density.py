@@ -271,3 +271,19 @@ def test_plaza_crowd_hotspot_detected_despite_low_global():
     assert r["risk_level"]["key"] == "warn"
     assert r["risk_basis"] == "local_peak"
     assert r["alert"] is True
+
+
+def test_row_areas_trapz():
+    """row_areas：每行整行面积不同 -> 各行密度按各自面积算，峰值按密度选。"""
+    boxes = [_box(5, 10, 15, 20), _box(5, 660, 15, 690)]
+    ra = [200.0, 150.0, 100.0, 50.0]
+    py = local_density(boxes, 100, 100, row_areas=ra, cols=4, rows=4, engine="python")
+    rs = local_density(boxes, 100, 100, row_areas=ra, cols=4, rows=4, engine="rust")
+    for r in (py, rs):
+        assert r["calibrated"] is True
+        assert r["densities"][0][0] == pytest.approx(0.02, abs=1e-4)   # 1/(200/4)
+        assert r["densities"][3][0] == pytest.approx(0.08, abs=1e-4)   # 1/(50/4)
+        assert r["peak_cell"]["row"] == 3
+        assert r["global_density"] == pytest.approx(2 / 500, abs=1e-6)
+    assert py["counts"] == rs["counts"]
+    assert py["densities"] == rs["densities"]

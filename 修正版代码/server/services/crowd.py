@@ -90,6 +90,121 @@ def estimate_gsd_from_boxes(
     }
 
 
+def estimate_gsd_rows_from_boxes(
+    boxes,
+    width: float,
+    height: float,
+    *,
+    person_width_m: float = 0.45,
+    bands: int = 16,
+    min_per_band: int = 3,
+    min_boxes: int = 8,
+    grid_rows: int = 4,
+) -> dict | None:
+    """按行估算 GSD 并生成每行网格面积（梯形/透视校正）。
+
+    斜拍时画面上下比例尺不同（远小近大，画面实际是梯形）。把画面按高度分成
+    bands 个横带，统计每带 pedestrian 框宽度的中位数 -> 该带 GSD；对
+    （带中心 y, GSD）做线性拟合得 mpp(y)，再按网格行积分出每行整行的地面面积：
+
+        row_area[r] = W * Σ_{y∈行r} mpp(y)²
+
+    单元格面积 = row_area[r] / cols，从而远处格、近处格各用各的面积。
+    有数据的带 < 2、或拟合出的近/远比例尺比值不在 [1.05, 8] 时不校正：
+    近正俯视 -> 回退整幅中位数；畸变离谱 -> 宁可不估。
+    """
+    import statistics
+
+    if boxes is None:
+        return None
+    try:
+        bands = max(2, int(bands))
+        min_per_band = max(1, int(min_per_band))
+        min_boxes = max(1, int(min_boxes))
+        grid_rows = max(1, int(grid_rows))
+    except (TypeError, ValueError):
+        return None
+    if not (width > 0 and height > 0):
+        return None
+
+    pts = []  # (落脚点 y, 框宽)
+    for b in boxes:
+        try:
+            if int(b[4]) != CLS_PEDESTRIAN:
+                continue
+            _x1, _y1, _x2, y2 = float(b[0]), float(b[1]), float(b[2]), float(b[3])
+            w = float(b[2]) - float(b[0])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if 0 <= y2 <= height and w > 0 and math.isfinite(w):
+            pts.append((y2, w))
+    if len(pts) < min_boxes:
+        return None
+
+    band_h = height / bands
+    samples = []  # (带中心 y, 该带 GSD)
+    for i in range(bands):
+        lo, hi = i * band_h, (i + 1) * band_h
+        ws = [w for (y, w) in pts if lo <= y < hi]
+        if i == bands - 1:
+            ws += [w for (y, w) in pts if y == height]
+        if len(ws) < min_per_band:
+            continue
+        med = statistics.median(ws)
+        if med < 1.0:
+            continue
+        samples.append(((lo + hi) / 2.0, person_width_m / med))
+    if len(samples) < 2:
+        return None
+
+    n = len(samples)
+    sx = sum(x for x, _ in samples)
+    sy = sum(v for _, v in samples)
+    sxx = sum(x * x for x, _ in samples)
+    sxy = sum(x * v for x, v in samples)
+    denom = n * sxx - sx * sx
+    if abs(denom) < 1e-12:
+        return None
+    b_slope = (n * sxy - sx * sy) / denom
+    a_inter = (sy - b_slope * sx) / n
+
+    def mpp_at(y: float) -> float:
+        return a_inter + b_slope * y
+
+    far = mpp_at(0.0)       # 画面顶部（远）
+    near = mpp_at(height)   # 画面底部（近）
+    if not (math.isfinite(far) and math.isfinite(near) and far > 0 and near > 0):
+        return None
+    ratio = max(far, near) / min(far, near)
+    if ratio < 1.05 or ratio > 8.0:
+        return None
+
+    row_h = height / grid_rows
+    row_areas = []
+    for r in range(grid_rows):
+        y0 = r * row_h
+        y1 = (r + 1) * row_h
+        acc = 0.0
+        y = math.ceil(y0)
+        while y < y1:
+            m = mpp_at(y + 0.5)
+            if m > 0 and math.isfinite(m):
+                acc += m * m
+            y += 1
+        row_areas.append(width * acc)
+    if any((not math.isfinite(x)) or x <= 0 for x in row_areas):
+        return None
+
+    return {
+        "row_areas": row_areas,
+        "near_m_per_px": round(near, 5),
+        "far_m_per_px": round(far, 5),
+        "ratio": round(ratio, 3),
+        "bands_used": len(samples),
+        "n_boxes": len(pts),
+    }
+
+
 def analyze(
     boxes,
     width: int,
@@ -107,6 +222,8 @@ def analyze(
     auto_gsd: bool = True,
     person_width_m: float = 0.45,
     min_gsd_boxes: int = 8,
+    gsd_bands: int = 16,
+    gsd_min_per_band: int = 3,
 ) -> dict:
     """从检测结果统计人群，返回 ``{"count", ..., "density", "level", "local", ...}``。"""
     n_ped = 0
@@ -142,18 +259,33 @@ def analyze(
     area = None
     gsd_info = None
     area_estimated = False
+    perspective = False
+    row_areas_for_grid = None
     if area_m2 and area_m2 > 0:
         area = float(area_m2)
     elif meters_per_px and meters_per_px > 0:
         area = float(width) * float(height) * (float(meters_per_px) ** 2)
     elif auto_gsd:
-        gsd_info = estimate_gsd_from_boxes(
-            boxes, person_width_m=person_width_m, min_boxes=min_gsd_boxes,
+        perspective = False
+        gsd_info = estimate_gsd_rows_from_boxes(
+            boxes, width, height,
+            person_width_m=person_width_m,
+            bands=gsd_bands, min_per_band=gsd_min_per_band,
+            min_boxes=min_gsd_boxes, grid_rows=local_rows,
         )
         if gsd_info:
-            gsd = gsd_info["gsd_m_per_px"]
-            area = float(width) * float(height) * (gsd ** 2)
+            row_areas_for_grid = gsd_info["row_areas"]
+            area = sum(row_areas_for_grid)
             area_estimated = True
+            perspective = True
+        else:
+            gsd_info = estimate_gsd_from_boxes(
+                boxes, person_width_m=person_width_m, min_boxes=min_gsd_boxes,
+            )
+            if gsd_info:
+                gsd = gsd_info["gsd_m_per_px"]
+                area = float(width) * float(height) * (gsd ** 2)
+                area_estimated = True
 
     density = (total / area) if (area and area > 0) else None
     level = level_of(density, watch=watch, warn=warn, danger=danger)
@@ -169,13 +301,15 @@ def analyze(
     if local_enabled:
         local = _analyze_local(
             boxes, width, height,
-            area_m2=area,
+            area_m2=None if perspective else area,
+            row_areas=row_areas_for_grid,
             people_weight=weight,
             watch=watch, warn=warn, danger=danger,
             cols=local_cols, rows=local_rows,
         )
         if local is not None:
             local["estimated"] = area_estimated
+            local["perspective"] = perspective
 
     # 风险等级：全局等级与局部峰值等级取更严重者（局部更严重时以局部为准）。
     risk_level = level
@@ -190,6 +324,10 @@ def analyze(
         msg = ("未标定画面实际面积，只给出人数与画面占比；"
                "传入 area_m2 或 meters_per_px 即可得到密度与分级，"
                "或使用足够多的行人框自动估算。")
+    elif area_estimated and gsd_info and perspective:
+        msg = (f"面积按行人框尺寸估算（透视校正）：远 {gsd_info['far_m_per_px']:.4f} / "
+               f"近 {gsd_info['near_m_per_px']:.4f} m/px，画面≈{area:.0f} m²，"
+               "非实测；如知道实际覆盖面积请填写 area_m2 覆盖。")
     elif area_estimated and gsd_info:
         msg = (f"面积按行人框尺寸估算：GSD≈{gsd_info['gsd_m_per_px']:.4f} m/px，"
                f"依据 {gsd_info['n_boxes']} 个行人框（可信度 {gsd_info['quality']}），"
@@ -208,8 +346,12 @@ def analyze(
         "thresholds": {"watch": watch, "warn": warn, "danger": danger},
         "message": msg,
         "area_estimated": area_estimated,
-        "gsd_m_per_px": round(gsd_info["gsd_m_per_px"], 5) if gsd_info else None,
-        "gsd_quality": gsd_info["quality"] if gsd_info else None,
+        "perspective_corrected": bool(perspective),
+        "gsd_m_per_px": round(gsd_info["gsd_m_per_px"], 5)
+        if (gsd_info and not perspective) else None,
+        "gsd_near_m_per_px": gsd_info.get("near_m_per_px") if (gsd_info and perspective) else None,
+        "gsd_far_m_per_px": gsd_info.get("far_m_per_px") if (gsd_info and perspective) else None,
+        "gsd_quality": gsd_info["quality"] if (gsd_info and not perspective) else None,
         "gsd_n_boxes": gsd_info["n_boxes"] if gsd_info else None,
         # ---- 局部密度（网格法，Rust 加速）----
         "local": local,

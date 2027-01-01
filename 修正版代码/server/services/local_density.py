@@ -33,6 +33,7 @@ _TOTAL_CELLS = 11
 _PEAK_SHARE = 12
 _CELL_AREA = 13
 _TOTAL_RAW = 14
+_TOTAL_AREA = 15
 
 _NAN = float("nan")
 
@@ -94,9 +95,23 @@ def _load_lib():
             ]
             fn.restype = ctypes.c_int
             lib.local_density_abi_version.restype = ctypes.c_uint32
-            if lib.local_density_abi_version() != 1:
+            if lib.local_density_abi_version() not in (1, 2):
                 log.warning("local_density: 动态库 ABI 版本不匹配，跳过 %s", path)
                 continue
+            if hasattr(lib, "local_density_compute_row"):
+                fn_row = lib.local_density_compute_row
+                fn_row.argtypes = [
+                    ctypes.POINTER(ctypes.c_double), ctypes.c_size_t,
+                    ctypes.c_double, ctypes.c_double,
+                    ctypes.c_uint32, ctypes.c_uint32,
+                    ctypes.POINTER(ctypes.c_double),
+                    ctypes.c_double,
+                    ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                    ctypes.POINTER(ctypes.c_double),
+                    ctypes.POINTER(ctypes.c_double),
+                    ctypes.POINTER(ctypes.c_double),
+                ]
+                fn_row.restype = ctypes.c_int
             _LIB = lib
             log.info("local_density: 使用 Rust 加速库 %s", path)
             return _LIB
@@ -148,7 +163,8 @@ def _cell_index(value: float, extent: float, n: int) -> int:
 # --------------------------------------------------------------------------- #
 # 纯 Python 实现（与 Rust 逐条对应，作为回退与对照）
 # --------------------------------------------------------------------------- #
-def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn, danger):
+def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn, danger,
+                    row_areas=None):
     ncells = cols * rows
     counts = [0.0] * ncells
     n_ped = 0.0
@@ -193,21 +209,49 @@ def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn,
                 n_ppl += 1.0
 
     total_weighted = sum(counts)
-    calibrated = area is not None and math.isfinite(area) and area > 0
-    area_v = float(area) if calibrated else 0.0
-    cell_area = (area_v / ncells) if calibrated else _NAN
 
-    if calibrated and cell_area > 0:
-        densities = [c / cell_area for c in counts]
+    # 按行面积（梯形/透视校正）优先于整幅均分
+    row_ok = (
+        isinstance(row_areas, (list, tuple)) and len(row_areas) == rows
+        and all(math.isfinite(a) and a > 0 for a in row_areas)
+    )
+    total_area = sum(float(a) for a in row_areas) if row_ok else 0.0
+    if row_ok:
+        calibrated = True
+        area_v = total_area
+    else:
+        calibrated = area is not None and math.isfinite(area) and area > 0
+        area_v = float(area) if calibrated else 0.0
+
+    def _cell_area(r: int) -> float:
+        if row_ok:
+            return float(row_areas[r]) / cols
+        return area_v / ncells if calibrated else _NAN
+
+    if calibrated:
+        densities = [c / _cell_area(i // cols) for i, c in enumerate(counts)]
     else:
         densities = [_NAN] * ncells
 
-    peak_idx = None
-    peak_count = 0.0
-    for i, c in enumerate(counts):
-        if c > peak_count:
-            peak_count = c
-            peak_idx = i
+    if calibrated:
+        peak_idx = None
+        peak_count = 0.0
+        best = _NAN
+        for i, c in enumerate(counts):
+            if c <= 0:
+                continue
+            d = densities[i]
+            if math.isfinite(d) and (best is _NAN or d > best):
+                best = d
+                peak_count = c
+                peak_idx = i
+    else:
+        peak_idx = None
+        peak_count = 0.0
+        for i, c in enumerate(counts):
+            if c > peak_count:
+                peak_count = c
+                peak_idx = i
 
     if peak_idx is None:
         peak_row, peak_col = -1.0, -1.0
@@ -247,7 +291,8 @@ def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn,
     stats[_OCCUPIED_CELLS] = occupied
     stats[_TOTAL_CELLS] = float(ncells)
     stats[_PEAK_SHARE] = peak_share
-    stats[_CELL_AREA] = cell_area
+    stats[_CELL_AREA] = ((total_area if row_ok else area_v) / ncells) if (calibrated and ncells) else _NAN
+    stats[_TOTAL_AREA] = total_area if row_ok else (area_v if calibrated else _NAN)
     stats[_TOTAL_RAW] = n_ped + n_ppl
     return counts, densities, stats
 
@@ -255,7 +300,8 @@ def _compute_python(boxes, width, height, cols, rows, area, weight, watch, warn,
 # --------------------------------------------------------------------------- #
 # Rust 调用
 # --------------------------------------------------------------------------- #
-def _compute_rust(lib, boxes, width, height, cols, rows, area, weight, watch, warn, danger):
+def _compute_rust(lib, boxes, width, height, cols, rows, area, weight, watch, warn, danger,
+                  row_areas=None):
     """调用 Rust 动态库；返回 (counts, densities, stats) 或 None。"""
     try:
         ncells = cols * rows
@@ -279,18 +325,33 @@ def _compute_rust(lib, boxes, width, height, cols, rows, area, weight, watch, wa
             counts = _np.zeros(ncells, dtype=_np.float64)
             dens = _np.empty(ncells, dtype=_np.float64)
             stats = _np.zeros(_STAT_LEN, dtype=_np.float64)
-            rc = lib.local_density_compute(
-                arr.ctypes.data_as(P), ctypes.c_size_t(n),
-                ctypes.c_double(width), ctypes.c_double(height),
-                ctypes.c_uint32(cols), ctypes.c_uint32(rows),
-                ctypes.c_double(area if area is not None else 0.0),
-                ctypes.c_double(weight),
-                ctypes.c_double(watch), ctypes.c_double(warn), ctypes.c_double(danger),
-                counts.ctypes.data_as(P), dens.ctypes.data_as(P), stats.ctypes.data_as(P),
-            )
+            if row_areas is not None and hasattr(lib, "local_density_compute_row"):
+                ra_np = _np.ascontiguousarray(_np.asarray(row_areas, dtype=_np.float64))
+                rc = lib.local_density_compute_row(
+                    arr.ctypes.data_as(P), ctypes.c_size_t(n),
+                    ctypes.c_double(width), ctypes.c_double(height),
+                    ctypes.c_uint32(cols), ctypes.c_uint32(rows),
+                    ra_np.ctypes.data_as(P),
+                    ctypes.c_double(weight),
+                    ctypes.c_double(watch), ctypes.c_double(warn), ctypes.c_double(danger),
+                    counts.ctypes.data_as(P), dens.ctypes.data_as(P), stats.ctypes.data_as(P),
+                )
+            else:
+                rc = lib.local_density_compute(
+                    arr.ctypes.data_as(P), ctypes.c_size_t(n),
+                    ctypes.c_double(width), ctypes.c_double(height),
+                    ctypes.c_uint32(cols), ctypes.c_uint32(rows),
+                    ctypes.c_double(area if area is not None else 0.0),
+                    ctypes.c_double(weight),
+                    ctypes.c_double(watch), ctypes.c_double(warn), ctypes.c_double(danger),
+                    counts.ctypes.data_as(P), dens.ctypes.data_as(P), stats.ctypes.data_as(P),
+                )
             if rc != 0:
                 return None
             return counts.tolist(), dens.tolist(), stats.tolist()
+
+        if row_areas is not None:
+            return None  # 无 numpy 时按行面积路径交给 Python 回退实现
 
         # 无 numpy 时的 ctypes 缓冲（慢一些，但保证可用）
         flat = []
@@ -415,8 +476,9 @@ def local_density(
     cols: int = 4,
     rows: int = 4,
     engine: str = "auto",
+    row_areas: list | None = None,
 ) -> dict:
-    """计算局部人群密度网格与热点。"""
+    """计算局部人群密度网格与热点。row_areas：每行网格整行的地面面积（m²），用于透视校正。"""
     try:
         cols = int(cols)
         rows = int(rows)
@@ -459,13 +521,22 @@ def local_density(
 
     watch, warn, danger = _thr(watch, 1.0), _thr(warn, 2.0), _thr(danger, 4.0)
 
+    ra = None
+    if row_areas is not None:
+        try:
+            cand = [float(a) for a in row_areas]
+            if len(cand) == rows and all(math.isfinite(a) and a > 0 for a in cand):
+                ra = cand
+        except (TypeError, ValueError):
+            ra = None
+
     engine = engine if engine in ("auto", "rust", "python") else "auto"
 
     if engine in ("auto", "rust"):
         lib = _load_lib()
         if lib is not None:
             got = _compute_rust(lib, boxes, width, height, cols, rows,
-                                area, weight, watch, warn, danger)
+                                area, weight, watch, warn, danger, ra)
             if got is not None:
                 counts, dens, stats = got
                 return _build_result("rust", counts, dens, stats,
@@ -478,7 +549,7 @@ def local_density(
             log.warning("local_density: 未找到 Rust 动态库，回退到 Python 实现")
 
     counts, dens, stats = _compute_python(
-        boxes, width, height, cols, rows, area, weight, watch, warn, danger
+        boxes, width, height, cols, rows, area, weight, watch, warn, danger, ra
     )
     return _build_result("python", counts, dens, stats,
                          width, height, cols, rows, watch, warn, danger)

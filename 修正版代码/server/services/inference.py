@@ -441,6 +441,8 @@ class InferenceService:
                         auto_gsd=self.settings.CROWD_AUTO_GSD,
                         person_width_m=self.settings.CROWD_PERSON_WIDTH_M,
                         min_gsd_boxes=self.settings.CROWD_AUTO_GSD_MIN_BOXES,
+                        gsd_bands=self.settings.CROWD_AUTO_GSD_BANDS,
+                        gsd_min_per_band=self.settings.CROWD_AUTO_GSD_MIN_PER_BAND,
                     )
                     local = c.get("local") or {}
                     if smoother is not None:

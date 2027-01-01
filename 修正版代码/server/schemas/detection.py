@@ -173,7 +173,10 @@ class CrowdInfo(BaseModel):
     message: str | None = None
     # ---- 面积来源（实测 / 行人框估算）----
     area_estimated: bool = False
+    perspective_corrected: bool = False   # 梯形/斜拍：按行估算 GSD 并分行计算面积
     gsd_m_per_px: float | None = None
+    gsd_near_m_per_px: float | None = None  # 画面底部（近）比例尺
+    gsd_far_m_per_px: float | None = None   # 画面顶部（远）比例尺
     gsd_quality: str | None = None
     gsd_n_boxes: int | None = None
     # ---- 局部人群密度（网格法，Rust 加速；见 services/local_density.py）----

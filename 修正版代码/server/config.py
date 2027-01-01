@@ -116,6 +116,10 @@ class Settings(BaseSettings):
     CROWD_AUTO_GSD: bool = True
     CROWD_PERSON_WIDTH_M: float = 0.45
     CROWD_AUTO_GSD_MIN_BOXES: int = 8
+    CROWD_AUTO_GSD_BANDS: int = 16        # 按行估算 GSD 的横带数
+    CROWD_AUTO_GSD_MIN_PER_BAND: int = 3  # 每带至少需要的行人框数
+    CROWD_AUTO_GSD_BANDS: int = 16      # 按行估算 GSD 的横带数
+    CROWD_AUTO_GSD_MIN_PER_BAND: int = 3  # 每带至少需要的行人框数
 
     # ---- 鉴权（可选，默认关闭）----
     ENABLE_AUTH: bool = False

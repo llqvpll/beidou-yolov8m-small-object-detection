@@ -654,9 +654,15 @@
     }
 
     if (el.gsd) {
-      el.gsd.textContent = c.gsd_m_per_px != null
-        ? c.gsd_m_per_px + ' m/px' + (c.gsd_quality ? '（' + c.gsd_quality + '）' : '')
-        : '—';
+      if (c.perspective_corrected && c.gsd_near_m_per_px != null) {
+        el.gsd.textContent = '近 ' + c.gsd_near_m_per_px + ' / 远 ' +
+          c.gsd_far_m_per_px + ' m/px（透视校正）';
+      } else if (c.gsd_m_per_px != null) {
+        el.gsd.textContent = c.gsd_m_per_px + ' m/px' +
+          (c.gsd_quality ? '（' + c.gsd_quality + '）' : '');
+      } else {
+        el.gsd.textContent = '—';
+      }
     }
 
     const risk = c.risk_level || c.level;
@@ -668,6 +674,9 @@
         let hint = c.area_estimated
           ? '面积按行人框尺寸估算：' + c.area_m2 + ' m²（非实测）。'
           : '已按 ' + c.area_m2 + ' m² 标定。';
+        if (c.perspective_corrected) {
+          hint += '已按行做透视校正（近/远比例尺分开计算）。';
+        }
         if (c.risk_basis === 'local_peak' && loc && loc.peak_density != null) {
           hint += '全局 ' + c.density + ' 人/m²，局部热点 ' + loc.peak_density +
             ' 人/m²，风险以局部峰值为准。';
