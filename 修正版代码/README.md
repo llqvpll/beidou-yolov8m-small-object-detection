@@ -1,6 +1,6 @@
 # 修正版代码说明（YOLOv8m 改进模型）
 
-对应分析报告：`../YOLOv8m改进模型_代码优化分析报告.md`
+对应分析报告：`../docs/YOLOv8m改进模型_代码优化分析报告.md`
 消融矩阵说明：`ABLATION.md`
 
 ## 目录结构
@@ -24,6 +24,8 @@
 ├── 显卡检查.py                             # 显卡专项：确认这张卡真能用来训练（含 sm_120 检查）
 ├── KAGGLE.md                               # 上 Kaggle 跑正式训练的操作手册（逐 Cell 可复制）
 ├── 一键运行.bat                            # Windows 一键：装环境 -> 下权重 -> 打补丁 -> 自检 -> 训练
+├── 启动应用.bat                            # 双击启动桌面应用（独立窗口，含后端）
+├── server/                                 # 生产级推理后端（FastAPI）+ 前端 + 桌面启动器 + 测试
 ├── rust_density/                           # 局部人群密度 Rust 核心（cdylib，ctypes 调用，人统计之后执行）
 │   ├── src/lib.rs                          #   网格局部密度算法 + C ABI + 单元测试
 │   ├── build.py                            #   一键 cargo build --release 并复制到 server/native/
@@ -37,6 +39,15 @@
     ├── installer.py                        # 源码补丁安装器（幂等 + 备份）
     └── register.py                         # NWD 损失挂接 + 安装检查
 ```
+
+其余同目录脚本按用途分组（均依赖本目录的 `VisDrone.yaml` / `train_v8.py`，保持在根下以便直接运行）：
+
+| 用途 | 文件 |
+|---|---|
+| 训练与消融 | `连续训练_v1v4.py`、`训练_v1v4.bat`、`对比指标_v1v4.py` |
+| 实验数据与论文配图 | `汇总实验数据.py`、`报告数据.json`、`生成论文配图.py`、`生成论文配图.bat`、`matlab/make_figures.m` |
+| 显卡与显存排查 | `显存测速.py` |
+| 环境自检与修复 | `环境自检.py`（与 `环境验证.py`、`显卡检查.py` 配合） |
 
 ## 怎么跑
 ```bash

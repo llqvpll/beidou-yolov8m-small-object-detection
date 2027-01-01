@@ -58,9 +58,13 @@
 │   ├── 启动应用.bat             # 双击启动桌面应用（独立窗口，含后端）
 │   ├── server/                 # 生产级推理后端（FastAPI）+ 桌面启动器 desktop.py
 │   └── rust_density/           # 局部人群密度 Rust 核心（人数统计之后执行；ctypes 调用）
-├── YOLOv8m改进模型_代码优化分析报告.md   # 问题分级清单（P0/P1/P2）+ 修复说明
-├── 技术分析_北斗YOLOv8m小目标识别辅助系统.md  # 技术分析报告
-├── 开源项目参考清单.md                    # 参考的开源项目 / 论文
+├── docs/                       # 技术分析报告、代码优化清单与开源调研
+│   ├── 技术分析_北斗YOLOv8m小目标识别辅助系统.md
+│   ├── YOLOv8m改进模型_代码优化分析报告.md  # 问题分级清单（P0/P1/P2）+ 修复说明
+│   ├── 改进YOLOv8m_技术分析报告.md
+│   ├── 开源项目参考清单.md                 # 参考的开源项目 / 论文
+│   └── RELATED_WORKS.md                   # 相关工作调研
+├── .github/workflows/ci.yml    # CI：pytest / cargo test / JS 检查
 ├── LICENSE
 └── .gitignore
 ```

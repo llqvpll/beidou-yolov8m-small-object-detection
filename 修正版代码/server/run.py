@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""后端启动器（对标原 web/start_web.py，但面向 FastAPI）。"""
+"""后端启动器（uvicorn 封装）。"""
 import subprocess
 import sys
 from pathlib import Path

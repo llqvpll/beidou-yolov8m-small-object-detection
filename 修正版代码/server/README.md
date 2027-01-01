@@ -443,18 +443,18 @@ APP_WEIGHTS（若设置）
 
 ---
 
-## 7. 前端对接要点 / 与旧 `web/` 前端的差异（迁移须知）
+## 7. 前端对接要点
 
-> 旧的 `修正版代码/web/` 是已被取代的简陋版前端+后端，新前端请忽略它，只对接本后端。
+> 本后端为唯一前端对接入口，静态前端位于 `server/static/`。
 
-| 旧（web/index.html 消费） | 新（本后端） |
-|---------------------------|--------------|
-| `/api/status`、`/api/detect`、`/api/video`、`/api/file/<name>` | 全部改为 `/api/v1/status`、`/api/v1/detect`、`/api/v1/video`、`/api/v1/jobs`、`/api/v1/files/{job_id}/{filename}` |
-| 类别三字段 `classes_zh` / `classes_en` / `class_colors` | `GET /api/v1/classes` 返回 `ClassInfo[]`（每项含 `id,name_en,name_zh,color`） |
-| detect 响应 `original`/`annotated` 为 URL | 现改为 data URL（base64），且仅 `return_original`/`draw` 时返回；视频结果仍用 `/files/...` URL |
-| 无错误统一结构 | 统一错误信封（§5） |
-| 无任务轮询 | 视频改为异步任务：提交->`202`->轮询 `/jobs/{id}` |
-| `/api/detect` 同时吃 multipart 与 JSON | 拆成两个端点：`/detect`（multipart）与 `/detect/json`（JSON） |
+| 约定 | 说明 |
+|------|------|
+| API 前缀 | 全部接口在 `/api/v1/` 下，如 `/api/v1/status`、`/api/v1/detect`、`/api/v1/video`、`/api/v1/jobs`、`/api/v1/files/{job_id}/{filename}` |
+| 类别信息 | `GET /api/v1/classes` 返回 `ClassInfo[]`（每项含 `id,name_en,name_zh,color`） |
+| 图片结果 | detect 响应 `original`/`annotated` 为 data URL（base64），仅 `return_original`/`draw` 时返回；视频结果仍用 `/files/...` URL |
+| 错误结构 | 统一错误信封（§5） |
+| 视频任务 | 异步：提交 -> `202` -> 轮询 `/jobs/{id}` |
+| 检测入口 | `/detect` 收 multipart，`/detect/json` 收 JSON |
 
 > JSON 检测必须打 `/detect/json`。把 `Content-Type: application/json` 的请求发到 `/detect`
 > 会得到 `400 BAD_REQUEST`「请上传 file 或提供 image(base64)」，因为该端点的 `file`/`image`

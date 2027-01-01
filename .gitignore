@@ -15,6 +15,7 @@ venv/
 # ---------- 训练产物 / 权重 / 日志 ----------
 runs/
 *.pt
+*.part
 *.onnx
 *.engine
 *.log
@@ -24,6 +25,7 @@ runs/
 **/server/output/
 **/server/static/results/
 **/server/static/uploads/
+**/_val_tmp/
 
 # ---------- 二进制素材（不在代码仓内） ----------
 *.png
